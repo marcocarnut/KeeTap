@@ -1,0 +1,6 @@
+*.elf
+*.bin
+*.hex
+*.o
+test/out/
+__pycache__/

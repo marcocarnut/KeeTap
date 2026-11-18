@@ -40,26 +40,27 @@ All in `../microecc`:
 - [x] Verified: Python models, on-chip edge vectors, OpenSSL cross-checks (`xcheck/`)
 - [x] Real Beetle within 0.1 % of the simulator (`hw/`). Original Beetle flash backed up in `hw/backup/`
 
-## M1 — 32U4 core at DigiMacro parity  `[ ]`
+## M1 — 32U4 core at DigiMacro parity  `[~]`
 
 Start from `../EPDPages/boot` + `src/usbdev.c` (1.8 KB, polled USB, crash-safe trailer, constant-time password). Simulator first (`sim32u4`), then ISP onto the Beetle.
 
-- [ ] Fork the EPDPages core into this project. Build for 16 MHz (`PINDIV`), LED on PC7, Beetle board ID in INFO
+- [x] Core written from EPDPages' USB engine + DigiMacro's core logic (`core/`): 16 MHz, Beetle board ID in INFO [20]. 2,786 B of 4,064, RAM below 0x1D6
 - [ ] USB personality as DigiMacro's (full-speed native USB instead of V-USB):
-  - [ ] HID interface: keyboard (report 1, with LED output report), vendor feature report 2 (36 B, usage page 0xFF00), mouse (report 3, relative)
-  - [ ] Vendor interface without endpoints, for WebUSB control transfers (Android Chrome)
-  - [ ] Drop CDC
-  - [ ] Serial = chip unique ID (D6)
+  - [x] HID interface: keyboard (report 1, with LED output report), vendor feature report 2 (36 B, usage page 0xFF00), mouse (report 3, relative) — DigiMacro's report descriptor byte for byte
+  - [x] Vendor interface without endpoints, for WebUSB control transfers (Android Chrome)
+  - [x] Drop CDC
+  - [x] Serial = chip unique ID (D6) (simulator reads it as all F; check on hardware)
   - (?) Boot-protocol keyboard / 6KRO: later, if wanted
-- [ ] Core owns `main()`; app header with `app_setup` (before USB, 8 s watchdog), `app_loop`, `app_request`, magic, length, version, **API number**, CRC-16. The app keeps its own vector table (IVSEL = 0)
-- [ ] API table (16 slots): `corePoll`, `hidReady`, `hidAwake`, `hidSend`, `hidRestart`, `hidReport`, `hidPassSet`, `hidUnlock`, `hidUnlocked`, `hidLock`, plus 32U4 extras (e.g. frame counter / ms clock from `UDFNUM`)
-- [ ] Watchdog supervision: 8 s for setup, 2 s per loop iteration (refreshed by `corePoll`). A watchdog reset or a crash into address 0 → HALTED (core only)
-- [ ] Update window enforced in the core (6 s after plug-in, or reopened by the app via UPDATE behind hold and password)
-- [ ] Protocol verbs handled by the core: INFO (+ fuses and lock bits), RESTART, UNLOCK, SETPASS, PAGE (128-byte flash pages; 4 reports per page), COMMIT (two-phase, then watchdog soft reset), UPDATE. No FREAD (D5)
-- [ ] `quiet()` (all interrupt sources off) before SPM; page read-back verify
-- [ ] Key-wipe hook: the first PAGE of an update erases the key's EEPROM area (D9)
-- [ ] Host-side tests + ABI checker (port `DigiMacro/core/test`, `tools/checkcore.py`); sim tests in `sim32u4`: enumerate, update, update cut off part way, password, window, HALTED, key wipe
-- [ ] Size check: fits the 4 KB boot section with margin
+- [x] Core owns `main()`; app header (at 0x00AC, after the app's vector table; `app/apphdr.S`, `app/apphex.py`) with `app_setup` (before USB, 8 s watchdog), `app_loop`, `app_request`, magic, length, version, **API number**, CRC-16. The app keeps its own vector table (IVSEL = 0)
+- [x] API table (16 slots, at 0x7FE0): `corePoll`, `hidReady`, `hidAwake`, `hidSend`, `hidRestart`, `hidReport`, `hidPassSet`, `hidUnlock`, `hidUnlocked`, `hidLock`, plus 32U4 extras later (e.g. frame counter / ms clock from `UDFNUM`; the simulator has no SOF)
+- [x] Watchdog supervision: 8 s for setup, 2 s per loop iteration (refreshed by `corePoll`). A watchdog reset or a crash into address 0 → HALTED (core only)
+- [x] Update window enforced in the core (6 s after plug-in, or reopened by the app via UPDATE behind hold and password)
+- [x] Protocol verbs handled by the core: INFO (+ fuses and lock bits), RESTART, UNLOCK, SETPASS, PAGE (128-byte flash pages; 4 reports per page), COMMIT (two-phase, then watchdog soft reset), UPDATE. No FREAD (D5)
+- [x] `quiet()` (interrupts off for good, watchdog off) before SPM; page read-back verify; armed SPM (DigiMacro's stray-jump guard)
+- [x] Key-wipe hook: an update erases the key slot (EEPROM 0x3C0, 64 B) before its first page is written (D9)
+- [x] Sim tests (`test/test_core.py`, USB/IP host in Python, no root): enumerate, strings, INFO, FREAD refused, update + commit, key wipe, keyboard reports, window + reopen, password (wrong / turned away / right), update cut off by power, HALTED (hang, crash), replug
+- [ ] Host-side unit tests + ABI checker (port `DigiMacro/core/test`, `tools/checkcore.py`)
+- [x] Size check in the build: fits below the table; no .data (no C runtime); RAM below APP_RAM
 - [ ] Hardware: solder ISP pins; write fuses/lock bits (lock value TBD in M7); install the core; check enumeration and an app update from the page
 
 **Done when:** a dummy app is installed and runs through the core on a real Beetle from the DigiMacro page, and all sim tests pass.
