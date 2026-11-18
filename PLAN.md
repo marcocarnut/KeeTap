@@ -1,0 +1,139 @@
+# BeetleMacro — plan
+
+A DigiMacro-style morse macro keyboard/mouse on an ATmega32U4 Beetle (DFRobot DFR0282, 16 MHz
+crystal), with an on-device ECDSA P-256 key that signs SSH requests from the garmin agent's
+daemon when the user taps a `{sign}` macro.
+
+Status legend: `[x]` done · `[~]` in progress · `[ ]` to do · `(?)` needs a decision.
+ECC work (benchmarks, asm generators, models, cross-checks) lives in `../microecc`; this repo
+vendors its tested output.
+Sibling projects referenced: `../microecc`, `../DigiMacro`, `../EPDPages`, `../DigisparkRNG`, `../garmin`,
+`../tinytotp`, `../simavr-softusb`, `../microsha256` (empty so far).
+
+---
+
+## Decisions so far (and why)
+
+| # | Decision | Why |
+|---|---|---|
+| D1 | ECC: micro-ecc + our AVR changes (asm P-256 reduction, Barrett mod n, compact block mult/square, fixed-base comb). Sign 0.88 s, keygen 0.84 s, ~13.3 KB signer-only. | M0 measurements, confirmed on hardware within 0.1 %. Karatsuba tried: not worth it (branch `karatsuba`). |
+| D2 | The core **is the bootloader** (boot section), replacing Caterina. Base: EPDPages' 32U4 core, brought to DigiMacro parity. | On the 32U4, SPM only runs from the boot section, so DigiMacro's "core below the app" design can't write the app. Caterina also lets anyone read flash and EEPROM. |
+| D3 | Installed by ISP (the user has a programmer; pins to be soldered on the Beetle). | Nothing on the chip can replace its own bootloader. |
+| D4 | Keep hfuse `D8`: 4 KB boot section, BOOTRST, EESAVE **off**. App area 0x0000–0x6FFF (28 KB). | Room for the core to grow. A chip erase wipes the EEPROM. Only ISP can change fuses anyway. |
+| D5 | **No FREAD** in the core. The core reads each page back after writing it and refuses on mismatch. | FREAD's only user was the ATtiny85 core updater (`web/coreupdate.js`). Without it, nothing can read flash over USB. |
+| D6 | USB serial number = the chip's unique ID from its signature row (EPDPages' approach). | Stable, no entropy needed in the core, so the RNG lives entirely in the app. |
+| D7 | The device looks like a DigiMacro to the existing page (same HID personality and protocol). The page learns to tell boards apart by INFO's board type, and gates `{sign}`/`{refuse}` on it. Own PIDs requested from pid.codes; develop with `16c0:27db` meanwhile. | Reuse the page. ATtiny85 boards in the field keep the old ID, so the gate must rely on INFO, not on the VID:PID. |
+| D8 | No encrypted channel over USB. | Its threats (sniffing, MITM, a rogue central) are radio threats. Whether to keep a lightweight HMAC binding against other local processes is still open (Q3). |
+| D9 | Key at rest: encrypted with a 32-byte share held by the agent (like the garmin watch, without a PIN). **Plus** the core wipes the key's EEPROM area on the first PAGE write of any app update. | The share protects a lost/stolen board and EEPROM dumps. The wipe protects against malicious firmware, which would otherwise receive the share at the next session. Cost: new firmware = new SSH key. |
+| D10 | Nonces precomputed in RAM while idle: up to 4 tuples (k⁻¹, r, r·d), 96 B each. Signing after the tap = SHA-256 + one modular multiply (~ms). | Same scheme as the garmin watch (~115 ms after START there). RAM-only means a power cut can never cause nonce reuse. r·d needs the unlocked key. |
+| D11 | The precompute is resumable: one comb row (~14 ms) per `app_loop` pass. | Keeps pad, IR and typing responsive. No batching needed at sign time. |
+| D12 | Pins: piezo disk outer ring = touch pad on **D10** (PB6, ADC13, OC4B); inner terminal on **D9** (PB5, ADC12, OC4B inverse) — floating with its digital buffer off when idle, Timer4 complementary PWM to beep. IR receiver on **RX** (PD2/INT2). Status LED D13 (PC7). RNG ADC noise on ADC1−ADC0 (PF1/PF0, not broken out). | Touch uses EPDPages' ADC method, which needs ADC pins. Push-pull drive gives ~10 Vpp beeps. INT2 suits the NEC decoder. Leaves A0–A2, SCL/SDA and TX free. |
+| D13 | App base = DigiMacro's **C** app (last C commit `6f530fe`), not the asm one. `{totp}` via tinytotp's PRECOMP asm (372 B). | The asm app is tied to ATtiny85 registers and its 4 KB limit. tinytotp already ran on a 32U4. |
+
+---
+
+## M0 — ECC feasibility  `[x]`
+
+All in `../microecc`:
+- [x] micro-ecc on simavr; patched its single-curve AVR asm crash (`bench/asm_avr-single-curve-fix.patch`)
+- [x] asm P-256 reduction, Barrett mod n, compact block mult/square, fixed-base comb (`p256asm/`, `comb/`)
+- [x] Verified: Python models, on-chip edge vectors, OpenSSL cross-checks (`xcheck/`)
+- [x] Real Beetle within 0.1 % of the simulator (`hw/`). Original Beetle flash backed up in `hw/backup/`
+
+## M1 — 32U4 core at DigiMacro parity  `[ ]`
+
+Start from `../EPDPages/boot` + `src/usbdev.c` (1.8 KB, polled USB, crash-safe trailer, constant-time password). Simulator first (`sim32u4`), then ISP onto the Beetle.
+
+- [ ] Fork the EPDPages core into this project. Build for 16 MHz (`PINDIV`), LED on PC7, Beetle board ID in INFO
+- [ ] USB personality as DigiMacro's (full-speed native USB instead of V-USB):
+  - [ ] HID interface: keyboard (report 1, with LED output report), vendor feature report 2 (36 B, usage page 0xFF00), mouse (report 3, relative)
+  - [ ] Vendor interface without endpoints, for WebUSB control transfers (Android Chrome)
+  - [ ] Drop CDC
+  - [ ] Serial = chip unique ID (D6)
+  - (?) Boot-protocol keyboard / 6KRO: later, if wanted
+- [ ] Core owns `main()`; app header with `app_setup` (before USB, 8 s watchdog), `app_loop`, `app_request`, magic, length, version, **API number**, CRC-16. The app keeps its own vector table (IVSEL = 0)
+- [ ] API table (16 slots): `corePoll`, `hidReady`, `hidAwake`, `hidSend`, `hidRestart`, `hidReport`, `hidPassSet`, `hidUnlock`, `hidUnlocked`, `hidLock`, plus 32U4 extras (e.g. frame counter / ms clock from `UDFNUM`)
+- [ ] Watchdog supervision: 8 s for setup, 2 s per loop iteration (refreshed by `corePoll`). A watchdog reset or a crash into address 0 → HALTED (core only)
+- [ ] Update window enforced in the core (6 s after plug-in, or reopened by the app via UPDATE behind hold and password)
+- [ ] Protocol verbs handled by the core: INFO (+ fuses and lock bits), RESTART, UNLOCK, SETPASS, PAGE (128-byte flash pages; 4 reports per page), COMMIT (two-phase, then watchdog soft reset), UPDATE. No FREAD (D5)
+- [ ] `quiet()` (all interrupt sources off) before SPM; page read-back verify
+- [ ] Key-wipe hook: the first PAGE of an update erases the key's EEPROM area (D9)
+- [ ] Host-side tests + ABI checker (port `DigiMacro/core/test`, `tools/checkcore.py`); sim tests in `sim32u4`: enumerate, update, update cut off part way, password, window, HALTED, key wipe
+- [ ] Size check: fits the 4 KB boot section with margin
+- [ ] Hardware: solder ISP pins; write fuses/lock bits (lock value TBD in M7); install the core; check enumeration and an app update from the page
+
+**Done when:** a dummy app is installed and runs through the core on a real Beetle from the DigiMacro page, and all sim tests pass.
+
+## M2 — App: DigiMacro on the 32U4  `[ ]`
+
+- [ ] Port the C app (`6f530fe`): table walk and escapes, playback, morse decoder, lockout, secrets (XTEA-CTR), power-on macro, IR NEC decoder (INT2), `app_request` verbs, LEARN, KEYAUTH/PROVE
+- [ ] Touch pad: EPDPages' ADC method on the piezo's outer ring (D10), inner terminal floating (D9, DIDR set)
+- [ ] Beeper: Timer4 complementary PWM on D9/D10; find the disk's resonance; mask touch for a few ms after a beep
+- [ ] EEPROM map for 1 KB (table larger than 480 B? reserved area, key slot for M5)
+- [ ] Clock from USB frames (`UDFNUM`), clock set via CLOCK/KEYAUTH as today; `{totp}` via tinytotp PRECOMP
+- [ ] Reuse DigiMacro's scenario tests where possible (`test/diff/scenarios.py`) against `sim32u4`
+
+**Done when:** the DigiMacro page programs the Beetle, and the macros, IR, TOTP and beeps work on hardware.
+
+## M3 — Page and IDs  `[ ]`
+
+- [ ] Page recognises the Beetle by INFO's board type; enables `{sign}`/`{refuse}` (and later options) only there
+- [ ] Encode `{sign}`/`{refuse}` as new escapes (pick unused `81 xx` codes); the ATtiny85 app must treat them as no-ops or never receive them
+- [ ] Apply to pid.codes for PIDs (DigiMacro ATtiny85 and Beetle); page accepts old and new IDs
+- [ ] App update flow for 128-byte pages and the Beetle's layout
+
+## M4 — RNG  `[ ]`
+
+- [ ] Port DigisparkRNG's Ascon pool, credit rule and health tests (`../DigisparkRNG/clockdrift_rng`)
+- [ ] Sources: watchdog-vs-crystal interval jitter (timer at clk/1, polled) and differential ADC noise (ADC1−ADC0, 200×)
+- [ ] **Re-measure entropy** on the Beetle (raw dumps, SP 800-90B `ea_non_iid`, restart test). Credits and cutoffs come from that, not from the ATtiny85 numbers
+- [ ] Fail closed: no keygen or nonce until seeded (≥ 256, preferably 512 credited bits) and health tests pass
+- [ ] Hedged nonces: k = XOF(domain ‖ key ‖ pool output ‖ counter), reduced mod n
+
+## M5 — Signer, device side  `[ ]`
+
+- [ ] SHA-256 for AVR (`../microsha256`): small, KAT-tested; ideally hashing data as it streams in
+- [ ] Key: generated on device (M4), stored wrapped with the agent's share (D9); public key export
+- [ ] Precompute: resumable comb (D11), tuples (k⁻¹, r, r·d) in RAM (D10); wipe each after use; `corePoll` during on-demand compute
+- [ ] Sign: s = k⁻¹(e + r·d) mod n, check r, s ≠ 0; `{sign}` / `{refuse}` act on the pending request, otherwise do nothing
+- [ ] Protocol over the HID vendor report (garmin message set: HELLO, SIGN_REQ, SIGN_RESP, CANCEL, AUTHZ_REQ, SHARE), with framing for messages larger than one report
+- [ ] Beep on a pending request; timeout → TIMEOUT
+
+## M6 — Signer, daemon side (`../garmin`)  `[ ]`
+
+- [ ] `UsbTransport` (hidraw) next to `BleTransport`; selected by config
+- [ ] Show the request on the laptop (user, server, forwarded, requesting command) as a notification. Port the watch's KNOWN/NEW/KEY CHANGED host enrollment to the daemon
+- [ ] Share creation at pairing and delivery at each session
+- [ ] Several devices at once (watch + Beetle), optional
+- [ ] KATs: fixed-k ECDSA vector (`bench/tools/gen_ecdsa.py`), end-to-end with `ssh`
+
+## M7 — Hardening and release  `[ ]`
+
+- [ ] Final lock bits (block ISP read-back and SPM writes into the boot section), fuses check in INFO
+- [ ] HARDENED_MODE for the Beetle: threat model, what the share/wipe/password/lock bits do and don't cover
+- [ ] Final PIDs in the core before the last ISP install
+- [ ] Install guide (ISP), README, page docs
+
+---
+
+## Budgets (estimates)
+
+**Flash** — core: ≤ 4 KB boot section. App (28 KB):
+| Part | KB |
+|---|---|
+| ECC (keygen, sign, comb, no verify/ECDH) | ~13.3 |
+| DigiMacro app logic (C) | ~4–5 |
+| SHA-256 | ~1–1.5 |
+| Ascon RNG + health tests | ~1.5 |
+| Signer protocol, key wrap, precompute | ~1.5 |
+| tinytotp | 0.4 |
+| **Total** | **~22–23** (5–6 KB spare) |
+
+**RAM** (2.5 KB): ECC stack peak ~1 KB; nonce tuples 384 B; Ascon pool ~120 B; USB state, report buffers, macro playback, clock: TBD in M1/M2.
+
+## Open questions
+
+- Q1 (?) Exact lock-bit value (M7).
+- Q2 (?) EEPROM map for 1 KB (M2).
+- Q3 (?) Lightweight HMAC binding between daemon and device (against another local process racing a request)? (M5/M6)
+- Q4 (?) Series resistor (~1 kΩ) on the piezo's inner terminal: decide after a first test.
