@@ -1,4 +1,4 @@
-# BeetleMacro — plan
+# TapKey — plan
 
 A DigiMacro-style morse macro keyboard/mouse on an ATmega32U4 Beetle (DFRobot DFR0282, 16 MHz
 crystal), with an on-device ECDSA P-256 key that signs SSH requests from the garmin agent's
