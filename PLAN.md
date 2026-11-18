@@ -61,9 +61,10 @@ Start from `../EPDPages/boot` + `src/usbdev.c` (1.8 KB, polled USB, crash-safe t
 - [x] Sim tests (`test/test_core.py`, USB/IP host in Python, no root): enumerate, strings, INFO, FREAD refused, update + commit, key wipe, keyboard reports, window + reopen, password (wrong / turned away / right), update cut off by power, HALTED (hang, crash), replug
 - [ ] Host-side unit tests + ABI checker (port `DigiMacro/core/test`, `tools/checkcore.py`)
 - [x] Size check in the build: fits below the table; no .data (no C runtime); RAM below APP_RAM
-- [ ] Hardware: solder ISP pins; write fuses/lock bits (lock value TBD in M7); install the core; check enumeration and an app update from the page
+- [x] Hardware (2026-11-18, DigiISP as usbasp-clone, `make flash`): core + test app installed over Caterina, fuses kept FF/D8/CB, lock bits open. Enumerates full speed as TapKey / postcogito.org, serial = chip ID (`2344C474639351A07729`); INFO right; update over hidraw (`tools/tk.py update`: 7 pages in 0.1 s, committed, v2 runs); hung app → watchdog → HALTED → recovered by an update from core only
+- [ ] An app update from the DigiMacro page (needs the page's 128-byte-page support: M3)
 
-**Done when:** a dummy app is installed and runs through the core on a real Beetle from the DigiMacro page, and all sim tests pass.
+**Done when:** a dummy app is installed and runs through the core on a real Beetle from the DigiMacro page, and all sim tests pass. (All but "from the page" done: that moves to M3.)
 
 ## M2 — App: DigiMacro on the 32U4  `[ ]`
 

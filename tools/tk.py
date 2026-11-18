@@ -5,6 +5,8 @@ protocol (core/core.h), as the page speaks it.
   tk.py info            INFO, decoded
   tk.py ask CMD [ADDR [COUNT [HEXDATA]]]
                         any request; the answer in hex
+  tk.py update APP.hex  install an app: the window (reopened with UPDATE
+                        if the app has one), pages with page 0 last, COMMIT
   tk.py type            (test app) press and release 'a'
   tk.py secs            (test app) the tenths of a second it has counted
 
@@ -14,6 +16,7 @@ import fcntl
 import glob
 import os
 import sys
+import time
 
 VID, PID = 0x16C0, 0x27DB
 VND = 2
@@ -59,6 +62,44 @@ def info(fd):
     print('app bytes [5..6]: %02x %02x' % (r[5], r[6]))
 
 
+def ihex(path):
+    img = bytearray()
+    for line in open(path):
+        b = bytes.fromhex(line.strip()[1:])
+        n, a, t = b[0], b[1] << 8 | b[2], b[3]
+        if t == 0:
+            if len(img) < a + n:
+                img.extend(b'\xff' * (a + n - len(img)))
+            img[a:a + n] = b[4:4 + n]
+    return bytes(img)
+
+
+def update(fd, path):
+    img = ihex(path)
+    r = ask(fd, 0x40)
+    if r[12] & 1:
+        ask(fd, 0x68)               # UPDATE: reopen the window (refused if no such verb)
+    pages = list(range(0, len(img), 128))
+    pages = pages[1:] + pages[:1]   # page 0 last
+    t0 = time.time()
+    for a in pages:
+        page = img[a:a + 128].ljust(128, b'\xff')
+        for q in range(4):
+            r = ask(fd, 0x65, a + 32 * q, 32, page[32 * q:32 * q + 32])
+            if q < 3 and r[0] != 0x65:
+                sys.exit('page 0x%04X refused (%s)' % (a, r[:4].hex(' ')))
+        while r[0] == 0:            # being written
+            buf = bytearray([VND]) + bytearray(36)
+            fcntl.ioctl(fd, _ioc(0x07, len(buf)), buf)
+            r = bytes(buf[1:]) if buf[0] == VND else bytes(buf)
+        if r[0] != 0x65 or (r[1] | r[2] << 8) != a:
+            sys.exit('page 0x%04X not written (%s)' % (a, r[:4].hex(' ')))
+    r = ask(fd, 0x67)
+    if r[0] != 0x67:
+        sys.exit('COMMIT refused: the image does not check out')
+    print('%d pages written in %.1f s, committed' % (len(pages), time.time() - t0))
+
+
 def main():
     a = sys.argv[1:] or ['info']
     path = find()
@@ -70,6 +111,8 @@ def main():
         v = [int(x, 0) for x in a[1:4]]
         data = bytes.fromhex(a[4]) if len(a) > 4 else b''
         print(ask(fd, *v, data=data).hex(' '))
+    elif a[0] == 'update':
+        update(fd, a[1])
     elif a[0] == 'type':
         print(ask(fd, 0x70).hex(' '))
     elif a[0] == 'secs':
