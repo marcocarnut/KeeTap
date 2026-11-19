@@ -82,10 +82,16 @@ uint16_t millis(void)
 
 static inline uint16_t ticks(void) { return (uint16_t)millis(); }
 
+/* The frame number, read so that a carry between the two bytes can't
+   show up as a jump of 256. */
 static uint16_t frame(void)
 {
-    uint8_t l = UDFNUML;
-    return l | (uint16_t)(UDFNUMH & 7) << 8;
+    uint8_t h, l;
+    do {
+        h = UDFNUMH;
+        l = UDFNUML;
+    } while (h != UDFNUMH);
+    return l | (uint16_t)(h & 7) << 8;
 }
 
 static void clock_add(uint16_t m)
@@ -98,8 +104,14 @@ static void clock_add(uint16_t m)
 }
 
 /* The clock brought up to now: by the host's frames when they are coming
-   and agree with the timer to within a tenth, by the corrected timer when
-   not (the host asleep, or a gap over the counter's 2.048 s). */
+   and agree with the timer to within a sixteenth, by the corrected timer
+   when not (the host asleep, or a gap over the counter's 2.048 s).
+
+   The agreement window must be symmetric. Polled a tick at a time, a
+   frame and a tick that swap order give df 2 then 0 for dt 1 and 1; the
+   frames must take both or the sum stops telescoping. App 19 accepted
+   the 2 and refused the 0 (the timer's 1 counted instead): a millisecond
+   gained at every swap, +45% on the board (2026-11-19). */
 static void clock_poll(void)
 {
     uint16_t f = frame(), t = ticks();
@@ -109,12 +121,15 @@ static void clock_poll(void)
         return;
     clk_frame = f;
     clk_tick = t;
-    if (dt < 2000 && df > dt - dt / 10 && df < dt + dt / 10 + 2) {
+    int16_t off = (int16_t)df - (int16_t)dt;
+    if (dt < 2000 && off <= (int16_t)(dt / 16 + 2) && -off <= (int16_t)(dt / 16 + 2)) {
         clock_add(df);
         cal_frames += df;
         cal_ticks += dt;
         if (cal_ticks >= 60000) {       /* a minute of both: the timer's error */
-            clk_ppm = (int32_t)(cal_ticks - cal_frames) * 1000000 / (int32_t)cal_ticks;
+            int32_t e = (int32_t)(cal_ticks - cal_frames) * 1000000 / (int32_t)cal_ticks;
+            if (e > -5000 && e < 5000)  /* a resonator's, not nonsense */
+                clk_ppm = e;
             cal_frames = cal_ticks = 0;
         }
         return;
