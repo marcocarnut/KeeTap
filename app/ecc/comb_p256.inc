@@ -92,10 +92,14 @@ static uint8_t comb_madd(uint8_t *X, uint8_t *Y, uint8_t *Z, const uint8_t *x2, 
     return ok;
 }
 
-/* result (x||y, 64 B) = k * G for 0 < k < n. lambda (nullable): random projective Z. */
-static uint8_t comb_mult_G(uint8_t *result, const uint8_t *k, const uint8_t *lambda) {
-    uint8_t m[CB], x[65], X[CB], Y[CB], Z[CB], T[2 * CB], t[6][CB];
-    uint8_t odd = k[0] & 1, mask = odd - 1, ok = 1, c = 0, i, j;
+/* k * G in steps, so a caller can do other things between them (TapKey precomputes nonces
+   while it keeps serving USB and its touch pad): uECC_comb_start, then uECC_comb_step until it
+   returns 0 (64 steps, a doubling and an addition each), then uECC_comb_finish. */
+int uECC_comb_start(uECC_CombState *s, const uint8_t *k, const uint8_t *lambda) {
+    uint8_t m[CB], t[2][CB], c = 0, i, j, mask;
+    if (uECC_vli_isZero(k, CB) || uECC_vli_cmp(curve_secp256r1.n, k, CB) != 1) return 0;
+    s->odd = k[0] & 1;
+    mask = s->odd - 1;
     /* m = odd ? k : n - k   (always odd) */
     uECC_vli_sub(m, curve_secp256r1.n, k, CB);
     for (j = 0; j < CB; j++) m[j] = k[j] ^ ((k[j] ^ m[j]) & mask);
@@ -106,45 +110,70 @@ static uint8_t comb_mult_G(uint8_t *result, const uint8_t *k, const uint8_t *lam
             uint8_t bit = i + 64 * j;   /* < 256 */
             v |= ((m[bit >> 3] >> (bit & 7)) & 1) << j;
         }
-        x[i] = v;
+        s->x[i] = v;
     }
-    x[64] = 0;
+    s->x[64] = 0;
     /* make x[1..64] odd; x[i-1] gets sign bit 0x80 when negated */
     for (i = 1; i <= 64; i++) {
-        uint8_t cc = x[i] & c, adj;
-        x[i] ^= c; c = cc;
-        adj = 1 - (x[i] & 1);
-        c |= x[i] & (x[i - 1] * adj);
-        x[i] ^= x[i - 1] * adj;
-        x[i - 1] |= adj << 7;
+        uint8_t cc = s->x[i] & c, adj;
+        s->x[i] ^= c; c = cc;
+        adj = 1 - (s->x[i] & 1);
+        c |= s->x[i] & (s->x[i - 1] * adj);
+        s->x[i] ^= s->x[i - 1] * adj;
+        s->x[i - 1] |= adj << 7;
     }
-    comb_select(T, x[64], t[0]);
-    memcpy(X, T, CB); memcpy(Y, T + CB, CB);
+    memset(m, 0, CB);
+    comb_select(s->X, s->x[64], t[0]);      /* X || Y */
     if (lambda) {
         C_SQR(t[0], lambda);
-        C_MUL(X, X, t[0]);
+        C_MUL(s->X, s->X, t[0]);
         C_MUL(t[0], t[0], lambda);
-        C_MUL(Y, Y, t[0]);
-        memcpy(Z, lambda, CB);
+        C_MUL(s->Y, s->Y, t[0]);
+        memcpy(s->Z, lambda, CB);
     } else {
-        memset(Z, 0, CB); Z[0] = 1;
+        memset(s->Z, 0, CB); s->Z[0] = 1;
     }
-    for (i = 64; i-- > 0;) {
-        comb_dbl(X, Y, Z, t);
-        comb_select(T, x[i], t[0]);
-        ok &= comb_madd(X, Y, Z, T, T + CB, t);
-    }
-    memset(m, 0, CB); memset(x, 0, sizeof x);
+    s->i = 64;
+    s->ok = 1;
+    return 1;
+}
+
+/* One column; returns the columns left. */
+uint8_t uECC_comb_step(uECC_CombState *s) {
+    uint8_t T[2 * CB], t[6][CB];
+    if (!s->i) return 0;
+    s->i--;
+    comb_dbl(s->X, s->Y, s->Z, t);
+    comb_select(T, s->x[s->i], t[0]);
+    s->ok &= comb_madd(s->X, s->Y, s->Z, T, T + CB, t);
+    return s->i;
+}
+
+/* result (x||y, 64 B, native) = k * G; 0 on the exceptional case (negligible: try another k).
+   Wipes the state. */
+int uECC_comb_finish(uECC_CombState *s, uint8_t *result) {
+    uint8_t t[3][CB], ok = s->ok && !s->i;
 #ifdef COMB_FORCE_FAIL   /* test-only: exercise the callers' fallback path */
     ok = 0;
 #endif
-    if (!ok) return 0;
-    uECC_vli_modInv(t[0], Z, curve_secp256r1.p, CB);
-    C_SQR(t[1], t[0]);
-    C_MUL(result, X, t[1]);
-    C_MUL(t[1], t[1], t[0]);
-    C_MUL(result + CB, Y, t[1]);
-    comb_cond_neg_y(result + CB, !odd, t[2]);
-    return 1;
+    if (ok) {
+        uECC_vli_modInv(t[0], s->Z, curve_secp256r1.p, CB);
+        C_SQR(t[1], t[0]);
+        C_MUL(result, s->X, t[1]);
+        C_MUL(t[1], t[1], t[0]);
+        C_MUL(result + CB, s->Y, t[1]);
+        comb_cond_neg_y(result + CB, !s->odd, t[2]);
+    }
+    memset(s, 0, sizeof *s);
+    return ok;
+}
+
+/* result (x||y, 64 B) = k * G for 0 < k < n. lambda (nullable): random projective Z. */
+static uint8_t comb_mult_G(uint8_t *result, const uint8_t *k, const uint8_t *lambda) {
+    uECC_CombState s;
+    if (!uECC_comb_start(&s, k, lambda)) return 0;
+    while (uECC_comb_step(&s))
+        ;
+    return uECC_comb_finish(&s, result);
 }
 #endif

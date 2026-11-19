@@ -360,6 +360,18 @@ int uECC_verify(const uint8_t *public_key,
                 const uint8_t *signature,
                 uECC_Curve curve);
 
+#if uECC_P256_COMB && uECC_SUPPORTS_secp256r1 && defined(__AVR__)
+/* k * G on secp256r1 in steps (comb_p256.inc). k, lambda and the result are native
+   (little-endian) words; lambda (nullable) is a random projective Z, 0 < lambda < p. */
+typedef struct {
+    uint8_t x[65], X[32], Y[32], Z[32];     /* X, Y adjacent: the first point lands in both */
+    uint8_t i, ok, odd;
+} uECC_CombState;
+int     uECC_comb_start(uECC_CombState *s, const uint8_t *k, const uint8_t *lambda);
+uint8_t uECC_comb_step(uECC_CombState *s);
+int     uECC_comb_finish(uECC_CombState *s, uint8_t *result);
+#endif
+
 #ifdef __cplusplus
 } /* end of extern "C" */
 #endif

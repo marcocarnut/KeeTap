@@ -71,6 +71,7 @@
 #include "hidusb.h"
 #include "xtea.h"
 #include "rng.h"
+#include "signer.h"
 #include <string.h>
 #include <avr/eeprom.h>
 #include <avr/interrupt.h>
@@ -1731,6 +1732,9 @@ void app_setup(void)
 #endif
     rng_begin();                /* before hidBegin() turns interrupts on: it
                                    borrows the watchdog for two seconds */
+#ifdef SIGNER_LAB
+    signer_begin();
+#endif
     hidBegin();
 #if HAVE_IR
     ir_begin();
@@ -1752,6 +1756,9 @@ void app_loop(void)
     update_led();
     beep_poll();
     rng_poll();
+#ifdef SIGNER_LAB
+    signer_poll();
+#endif
 #if HAVE_IR
     if (FLAGS & FLAG_IR) ir_poll();
 #endif

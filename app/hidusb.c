@@ -16,6 +16,11 @@
 #include "hidusb.h"
 #include "keymap_us.h"
 
+#ifdef SIGNER_LAB
+#include "rng.h"
+#include "signer.h"
+static uint8_t lab_sig[64];
+#endif
 #ifdef RNG_PROBE
 void rngProbe(uint8_t *v);     /* tapkey.c */
 void rngProbeSamples(uint8_t *v);   /* rng.c */
@@ -436,6 +441,35 @@ uint8_t app_request(uint8_t *v)
         v[4] = rng_status();
         if (!rng_get(v + 5, 16))
             memset(v + 5, 0, 16);
+        return 1;
+#endif
+#ifdef SIGNER_LAB
+    /* The signer's lab verbs (make SIGNER_LAB=1): they sign whatever they
+       are given, with nobody at the board. Never in a release. */
+    case 0x70:                  /* a new key, made in the loop */
+        signer_keygen();
+        return 1;
+    case 0x71:                  /* [4] tuples, [5] key, [6] pool, [7..8] ms */
+        v[4] = signer_tuples();
+        v[5] = signer_has_key();
+        v[6] = rng_status();
+        v[7] = (uint8_t)signer_last_ms();
+        v[8] = signer_last_ms() >> 8;
+        return 1;
+    case 0x72: {                /* [1] 0/1: x or y */
+        uint8_t pub[64];
+        v[3] = signer_public(pub) ? 32 : 0;
+        memcpy(d, pub + (v[1] ? 32 : 0), 32);
+        memset(pub, 0, sizeof pub);
+        return 1;
+    }
+    case 0x73:                  /* count 32, the digest -> r; s kept for 0x74 */
+        if (n != 32 || !signer_sign(d, lab_sig))
+            goto refuseKept;
+        memcpy(d, lab_sig, 32);
+        return 1;
+    case 0x74:
+        memcpy(d, lab_sig + 32, 32);
         return 1;
 #endif
 #ifdef PAD_PROBE

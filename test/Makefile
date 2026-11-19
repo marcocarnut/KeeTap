@@ -13,10 +13,12 @@ APPSRC  = ../app/apphdr.S ../app/coreapi.S
 
 all: core testapp1.hex testapp2.hex rngbuilds
 
-# the app as RNG_PROBE builds, as for a board and with the simulator's noise
+# the app as RNG_PROBE builds, as for a board and with the simulator's noise,
+# and as a SIGNER_LAB build
 rngbuilds:
 	$(MAKE) -C ../app -B RNG_PROBE=1 && cp ../app/tapkey.hex tapkey-rngprobe.hex
 	$(MAKE) -C ../app -B RNG_PROBE=1 RNG_SIM_NOISE=1 && cp ../app/tapkey.hex tapkey-rngsim.hex
+	$(MAKE) -C ../app -B SIGNER_LAB=1 RNG_SIM_NOISE=1 && cp ../app/tapkey.hex tapkey-signerlab.hex
 	$(MAKE) -C ../app -B
 
 core:
@@ -34,6 +36,7 @@ test: all
 	python3 test_core.py
 	python3 test_app.py
 	python3 test_rng.py
+	python3 test_signer.py
 
 clean:
 	$(RM) testapp*.elf testapp*.bin testapp*.hex
