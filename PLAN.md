@@ -66,13 +66,14 @@ Start from `../EPDPages/boot` + `src/usbdev.c` (1.8 KB, polled USB, crash-safe t
 
 **Done when:** a dummy app is installed and runs through the core on a real Beetle from the DigiMacro page, and all sim tests pass. (All but "from the page" done: that moves to M3.)
 
-## M2 — App: DigiMacro on the 32U4  `[ ]`
+## M2 — App: DigiMacro on the 32U4  `[~]`
 
-- [ ] Port the C app (`6f530fe`): table walk and escapes, playback, morse decoder, lockout, secrets (XTEA-CTR), power-on macro, IR NEC decoder (INT2), `app_request` verbs, LEARN, KEYAUTH/PROVE
-- [ ] Touch pad: EPDPages' ADC method on the piezo's outer ring (D10), inner terminal floating (D9, DIDR set)
+- [x] Port the C app (`6f530fe`; `app/tapkey.c`, `app/hidusb.c`: DigiMacro's files with only the hardware patched; READ/WRITE confined to the 512-byte map, so never the key slot): table walk and escapes, playback, morse decoder, lockout, secrets (XTEA-CTR), power-on macro, IR NEC decoder (INT2), `app_request` verbs, LEARN, KEYAUTH/PROVE
+- [x] Touch pad: EPDPages' ADC method and thresholds on the piezo's outer ring (D10), inner terminal floating (D9, DIDR set). On hardware (2026-11-19, 15 mm disc taped to the chip, no series resistor): idle 544–563, a finger +54..+467 (median +407) against a threshold of ~+38; taps, dashes and a 6 s hold all register. `make PAD_PROBE=1` + `tools/padwatch.py` for tuning
 - [ ] Beeper: Timer4 complementary PWM on D9/D10; find the disk's resonance; mask touch for a few ms after a beep
 - [ ] EEPROM map for 1 KB (table larger than 480 B? reserved area, key slot for M5)
 - [ ] Clock from USB frames (`UDFNUM`), clock set via CLOCK/KEYAUTH as today; `{totp}` via tinytotp PRECOMP
+- [x] Sim test `test/test_app.py`: tap/dash typing, unknown code, hold → window, READ/WRITE never reach the key slot
 - [ ] Reuse DigiMacro's scenario tests where possible (`test/diff/scenarios.py`) against `sim32u4`
 
 **Done when:** the DigiMacro page programs the Beetle, and the macros, IR, TOTP and beeps work on hardware.

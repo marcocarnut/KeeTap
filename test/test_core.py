@@ -53,7 +53,7 @@ def ihex(path):
 class Sim:
     """sim32u4 with the core, a flash and an EEPROM file, and a FIFO."""
 
-    def __init__(self, name, eeprom=None):
+    def __init__(self, name, eeprom=None, files=()):
         self.dir = os.path.join(OUT, name)
         os.makedirs(self.dir, exist_ok=True)
         self.flash = os.path.join(self.dir, 'flash.bin')
@@ -66,7 +66,8 @@ class Sim:
             open(self.eeprom, 'wb').write(eeprom)
         self.log = open(os.path.join(self.dir, 'sim.log'), 'w')
         self.p = subprocess.Popen([SIM, '-H', '0xD8', '-F', self.flash, '-e', self.eeprom,
-                                   '-f', self.fifo, CORE], stdout=self.log, stderr=subprocess.STDOUT)
+                                   '-f', self.fifo, CORE] + list(files),
+                                  stdout=self.log, stderr=subprocess.STDOUT)
         self.board = None
 
     def connect(self):

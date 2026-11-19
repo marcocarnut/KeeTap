@@ -1,0 +1,30 @@
+# TapKey's app: DigiMacro's C app on TapKey's core.
+#
+#   make            tapkey.hex (with its CRC), tapkey.elf
+#   make PAD_PROBE=1   the same with a verb (0x7E) giving the pad's live
+#                   readings, for tuning: never for real use
+CC      = avr-gcc
+MCU     = atmega32u4
+F_CPU   = 16000000
+APP_VER = 17
+CFLAGS  = -mmcu=$(MCU) -DF_CPU=$(F_CPU)UL -Os -std=gnu99 -Wall -Wextra \
+          -Wno-unused-parameter -ffunction-sections -fdata-sections \
+          -mcall-prologues -I../core -I. -DAPP_VER=$(APP_VER) \
+          $(if $(PAD_PROBE),-DPAD_PROBE=1)
+APPLINK = -nostartfiles -Wl,--gc-sections -Wl,--section-start=.data=0x800200
+SRC     = apphdr.S coreapi.S tapkey.c hidusb.c xtea.S
+HDRS    = ../core/layout.h ../core/core.h hidusb.h xtea.h keymap_us.h
+
+all: tapkey.hex
+
+tapkey.elf: $(SRC) $(HDRS) Makefile
+	$(CC) $(CFLAGS) $(APPLINK) -o $@ $(SRC)
+
+tapkey.hex: tapkey.elf
+	avr-objcopy -O binary -R .eeprom -R .noinit $< tapkey.bin
+	python3 apphex.py tapkey.bin $@
+
+clean:
+	$(RM) tapkey.elf tapkey.bin tapkey.hex
+
+.PHONY: all clean
