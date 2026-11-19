@@ -5,8 +5,11 @@ protocol (core/core.h), as the page speaks it.
   tk.py info            INFO, decoded
   tk.py ask CMD [ADDR [COUNT [HEXDATA]]]
                         any request; the answer in hex
-  tk.py update APP.hex  install an app: the window (reopened with UPDATE
-                        if the app has one), pages with page 0 last, COMMIT
+  tk.py update APP.hex [--wipe-keys]
+                        install an app: the window (reopened with UPDATE
+                        if the app has one), pages with page 0 last, COMMIT.
+                        It erases the SSH keys: refused while any are stored
+                        unless --wipe-keys
   tk.py type            (test app) press and release 'a'
   tk.py secs            (test app) the tenths of a second it has counted
 
@@ -124,6 +127,12 @@ def main():
         data = bytes.fromhex(a[4]) if len(a) > 4 else b''
         print(ask(fd, *v, data=data).hex(' '))
     elif a[0] == 'update':
+        # the core erases the SSH keys (EEPROM 0x3C0) before the first page
+        # (PLAN D9): not without saying so
+        r = ask(fd, 0x50)
+        if r[0] == 0x50 and r[4] and '--wipe-keys' not in a:
+            sys.exit('slots %s hold SSH keys, which an update erases for good; '
+                     'add --wipe-keys to go ahead' % bin(r[4]))
         update(fd, a[1])
     elif a[0] == 'type':
         print(ask(fd, 0x70).hex(' '))
