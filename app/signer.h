@@ -33,8 +33,8 @@ uint8_t  signer_request(uint8_t slot, uint8_t id, const uint8_t *digest);
 uint8_t  signer_result(uint8_t id, uint8_t sig[64]);
 void     signer_cancel(uint8_t id);
 
-void     signer_approve(uint8_t slot);  /* {sign N} */
-void     signer_refuse(void);           /* {refuse} */
+uint8_t  signer_approve(uint8_t slot);  /* {sign N}: 0, nothing to approve */
+uint8_t  signer_refuse(void);           /* {refuse}: 0, nothing to refuse */
 
 uint8_t  signer_pending(void);
 uint8_t  signer_tuples(void);

@@ -277,8 +277,8 @@ static inline uint16_t ticks(void) { return (uint16_t)millis(); }
  *                                   steps over s
  *      0x81 EE                      {refuse}: turn down the one waiting
  *
- * Neither does anything with no request waiting (signer.c), and the macro
- * goes on either way, so it may type or play a {tone} to say so.
+ * With no request for them to act on, the macro stops there: what follows
+ * (a {tone}, typing) plays only when they did something, so it can say so.
  */
 #define JUMP_TONE       0xF0
 #define JUMP_SIGN       0xEF
@@ -1481,10 +1481,11 @@ uint8_t macro_play(uint8_t *a)
             } else if (c == ESC_JUMP && arg == JUMP_TONE) {
                 if (tone_play(&a)) break;
             } else if (c == ESC_JUMP && arg == JUMP_SIGN) {
-                if (a >= TABLE_TOP) break;
-                signer_approve(secret_byte(a++) - 1);
+                if (a >= TABLE_TOP || !signer_approve(secret_byte(a++) - 1))
+                    break;              /* nothing to approve: stop here */
             } else if (c == ESC_JUMP && arg == JUMP_REFUSE) {
-                signer_refuse();
+                if (!signer_refuse())
+                    break;
             } else if (c == ESC_JUMP && arg == JUMP_CLEAR) {
                 lock_clear();           /* the owner's own way round the lockout */
             } else if (c == ESC_JUMP && arg == JUMP_ALONE) {

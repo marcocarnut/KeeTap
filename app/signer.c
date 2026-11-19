@@ -412,17 +412,21 @@ void signer_cancel(uint8_t id)
 }
 
 /* From the macros: {sign N} approves a request for slot N, {refuse} turns
-   down any; with no request waiting, neither does anything. */
-void signer_approve(uint8_t slot)
+   down any; 0 if there was none to act on (and the macro stops there). */
+uint8_t signer_approve(uint8_t slot)
 {
-    if (req_state == SIGNER_PENDING && slot == req_slot)
-        req_state = SIGNER_APPROVED;
+    if (req_state != SIGNER_PENDING || slot != req_slot)
+        return 0;
+    req_state = SIGNER_APPROVED;
+    return 1;
 }
 
-void signer_refuse(void)
+uint8_t signer_refuse(void)
 {
-    if (req_state == SIGNER_PENDING)
-        req_end(SIGNER_DENIED);
+    if (req_state != SIGNER_PENDING)
+        return 0;
+    req_end(SIGNER_DENIED);
+    return 1;
 }
 
 uint8_t  signer_pending(void)   { return req_state == SIGNER_PENDING; }

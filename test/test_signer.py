@@ -19,7 +19,7 @@ from cryptography.exceptions import InvalidSignature
 
 import test_core as tc
 from test_core import check, ask
-from test_app import AppSim, entry, eeprom, PAD
+from test_app import AppSim, entry, eeprom, PAD, text, typed
 from usbip import Gone
 
 HERE = tc.HERE
@@ -101,7 +101,9 @@ def tap(sim, code):
 
 
 def board(name):
-    ee = eeprom(entry('.', SIGN0), entry('-', REFUSE), entry('..', SIGN1))
+    # what follows {sign N}/{refuse} plays only when they acted
+    ee = eeprom(entry('.', SIGN0 + text('ok')), entry('-', REFUSE + text('no')),
+                entry('..', SIGN1 + text('ok1')))
     sim = SignerSim(name, ee)
     sim.connect()
     sim.pad(PAD)
@@ -136,6 +138,8 @@ def s_share_keygen_sign():
         check(result(b, 7, 0)[0] == PENDING, 'no tap, no signature')
         t0 = time.time()
         tap(sim, '.')
+        t = typed(b, quiet=1.0, limit=4.0)
+        check(t == 'ok', 'the macro goes on after {sign 0}: "%s"' % t)
         st, rs = result(b, 7)
         check(st == OK and verifies(pub, d, rs), '{sign 0} tapped: a signature OpenSSL accepts')
         print('    tap to signature: %.1f s (the code ends after a pause)' % (time.time() - t0))
@@ -143,18 +147,22 @@ def s_share_keygen_sign():
         d = os.urandom(32)
         request(b, 0, 9, d)
         tap(sim, '..')
-        st = result(b, 9, 3)[0]
+        t = typed(b, quiet=1.0, limit=4.0)
+        check(t == '', '{sign 1} with no slot-1 request: the macro stops ("%s")' % t)
+        st = result(b, 9, 0)[0]
         check(st == PENDING, '{sign 1} for a slot-0 request: still waiting (%#x)' % st)
         tap(sim, '-')
-        check(result(b, 9)[0] == DENIED, '{refuse}: DENIED')
+        t = typed(b, quiet=1.0, limit=4.0)
+        check(result(b, 9)[0] == DENIED and t == 'no', '{refuse}: DENIED, and the macro goes on ("%s")' % t)
         check(result(b, 8)[0] == ERROR, 'a result for another id: ERROR')
 
         request(b, 0, 10, d)
         ask(b, CANCEL, 0 | 10 << 8)
         check(result(b, 10, 0)[0] == CANCELLED, 'CANCEL: CANCELLED')
         tap(sim, '.')
-        time.sleep(2.0)
-        check(result(b, 10, 0)[0] == CANCELLED, 'a tap with nothing waiting: nothing')
+        t = typed(b, quiet=1.0, limit=4.0)
+        check(t == '' and result(b, 10, 0)[0] == CANCELLED,
+              'a tap with nothing waiting: nothing, and nothing typed ("%s")' % t)
 
         # a replug: locked until the share comes again
         b = sim.power()
