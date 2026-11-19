@@ -3,8 +3,10 @@
 will do, by hand.
 
   tksign.py DEV status
-  tksign.py DEV share FILE              give the agent's share (32 bytes in
-                                        FILE, made if it doesn't exist)
+  tksign.py DEV share [FILE]            give the agent's share: 32 bytes in
+                                        FILE, by default
+                                        ~/.config/tapkey/<serial>.share,
+                                        made (0600) if it doesn't exist
   tksign.py DEV keygen SLOT             a new key (the window open, the
                                         password given, the share given)
   tksign.py DEV pub SLOT [FILE]         the key as an OpenSSH public key
@@ -29,6 +31,19 @@ REFUSED = 0xEE
 SIGNER, SHARE, PUBKEY, KEYGEN, SIGN, RESULT, CANCEL = range(0x50, 0x57)
 STATES = {0: 'ok', 1: 'refused at the board', 2: 'error', 3: 'busy', 4: 'timed out',
           5: 'locked (no key, or no share given)', 6: 'cancelled', 0x80: 'waiting for a tap'}
+
+
+def serial(dev):
+    """The board's USB serial (the chip's unique ID), from sysfs"""
+    sys_dev = '/sys/class/hidraw/%s/device/uevent' % os.path.basename(dev)
+    for line in open(sys_dev):
+        if line.startswith('HID_UNIQ='):
+            return line.strip().split('=', 1)[1]
+    sys.exit('no serial for %s' % dev)
+
+
+def share_path(dev):
+    return os.path.expanduser('~/.config/tapkey/%s.share' % serial(dev))
 
 
 def status(fd):
@@ -112,12 +127,14 @@ def main():
               % (bin(st['stored']), bin(st['ready']), 'given' if st['share'] else 'not given',
                  st['tuples'], st['pool'], 'waiting' if st['pending'] else 'none', st['ms']))
     elif cmd == 'share':
-        if not os.path.exists(a[0]):
-            fd2 = os.open(a[0], os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+        path = a[0] if a else share_path(sys.argv[1])
+        if not os.path.exists(path):
+            os.makedirs(os.path.dirname(path), mode=0o700, exist_ok=True)
+            fd2 = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
             os.write(fd2, os.urandom(32))
             os.close(fd2)
-            print('new share in %s' % a[0])
-        share = open(a[0], 'rb').read()
+            print('new share in %s' % path)
+        share = open(path, 'rb').read()
         if len(share) != 32:
             sys.exit('a share is 32 bytes')
         if tk.ask(fd, SHARE, 0, 32, share)[0] == REFUSED:
