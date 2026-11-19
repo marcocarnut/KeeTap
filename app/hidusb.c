@@ -16,6 +16,9 @@
 #include "hidusb.h"
 #include "keymap_us.h"
 
+#ifdef RNG_PROBE
+void rngProbe(uint8_t *v);     /* tapkey.c */
+#endif
 #ifdef PAD_PROBE
 void padProbe(uint8_t *v);     /* tapkey.c */
 void beepProbe(uint8_t *v);
@@ -35,20 +38,29 @@ static uint8_t tenth;
 /* The clock, for {totp}: seconds since 1970 and milliseconds into the
    second, as DigiMacro 19 keeps it -- set by the page (CLOCK, behind the
    hold and the password) or by digimacro-host (KEYAUTH with the time), and
-   lost at a replug. Counted off the Beetle's crystal, so it keeps going
-   while the computer sleeps. */
-static volatile uint32_t clk_s;
-static volatile uint16_t clk_ms;
-static uint8_t clk_ok;          /* it has been set since power-on */
+   lost at a replug.
+
+   The Beetle's 16 MHz is a ceramic resonator, not a crystal: measured
+   (2026-11-19), it runs +880 ppm fast, 76 s a day. So, as DigiMacro 19
+   does, the clock counts the host's time: the USB controller's frame
+   number (UDFNUM, 11 bits) moves once a millisecond with the host's
+   crystal. clock_poll() adds the frames since it last looked -- it must
+   look within 2.048 s, and hidPoll() does, all the time. While the host
+   sleeps there are no frames, and the clock runs on the timer's
+   milliseconds instead, corrected by the error frames-against-ticks has
+   shown (clk_ppm), so a night's sleep costs little. */
+static uint32_t clk_s;
+static uint16_t clk_ms;
+static uint8_t  clk_ok;         /* it has been set since power-on */
+static uint16_t clk_frame, clk_tick;    /* where clock_poll() last looked */
+static int16_t  clk_ppm;        /* the timer's error, ticks against frames */
+static int32_t  clk_frac;       /* its correction owed, in ppm-ms */
+static uint32_t cal_frames, cal_ticks;  /* frames and ticks while both ran */
 
 /* It also counts the core's update window, in tenths (layout.h). */
 ISR(TIMER1_COMPA_vect)
 {
     ms++;
-    if (++clk_ms == 1000) {
-        clk_ms = 0;
-        clk_s++;
-    }
     if (++tenth == 100) {
         tenth = 0;
         uint8_t w = DM_WINDOW + 1;
@@ -67,25 +79,65 @@ uint16_t millis(void)
 
 static inline uint16_t ticks(void) { return (uint16_t)millis(); }
 
+static uint16_t frame(void)
+{
+    uint8_t l = UDFNUML;
+    return l | (uint16_t)(UDFNUMH & 7) << 8;
+}
+
+static void clock_add(uint16_t m)
+{
+    clk_ms += m;
+    while (clk_ms >= 1000) {
+        clk_ms -= 1000;
+        clk_s++;
+    }
+}
+
+/* The clock brought up to now: by the host's frames when they are coming
+   and agree with the timer to within a tenth, by the corrected timer when
+   not (the host asleep, or a gap over the counter's 2.048 s). */
+static void clock_poll(void)
+{
+    uint16_t f = frame(), t = ticks();
+    uint16_t df = (f - clk_frame) & 0x7FF, dt = t - clk_tick;
+
+    if (!dt)
+        return;
+    clk_frame = f;
+    clk_tick = t;
+    if (dt < 2000 && df > dt - dt / 10 && df < dt + dt / 10 + 2) {
+        clock_add(df);
+        cal_frames += df;
+        cal_ticks += dt;
+        if (cal_ticks >= 60000) {       /* a minute of both: the timer's error */
+            clk_ppm = (int32_t)(cal_ticks - cal_frames) * 1000000 / (int32_t)cal_ticks;
+            cal_frames = cal_ticks = 0;
+        }
+        return;
+    }
+    clk_frac -= (int32_t)dt * clk_ppm;  /* fast by clk_ppm: take it back */
+    int16_t fix = clk_frac / 1000000;
+    clk_frac -= (int32_t)fix * 1000000;
+    clock_add(dt + fix);
+}
+
 /* That second taken as beginning now: the senders wait for a second to
    begin before sending. */
 void hidClockSet(uint32_t t)
 {
-    uint8_t sreg = SREG;
-    cli();
+    clock_poll();
     clk_s = t;
     clk_ms = 0;
-    SREG = sreg;
+    clk_frac = 0;
     clk_ok = 1;
 }
 
 uint8_t hidClock(uint32_t *t, uint16_t *m)
 {
-    uint8_t sreg = SREG;
-    cli();
+    clock_poll();
     *t = clk_s;
     if (m) *m = clk_ms;
-    SREG = sreg;
     return clk_ok;
 }
 
@@ -154,6 +206,7 @@ void hidBegin(void)
 void hidPoll(void)
 {
     corePoll();
+    clock_poll();
     if (restartWanted && (uint16_t)(ticks() - restartAsked) > 50) {
         restartWanted = 0;
         allowOpen = 0;
@@ -351,6 +404,12 @@ uint8_t app_request(uint8_t *v)
     case DM_FUNC_SETPASS:
         break;
 
+#ifdef RNG_PROBE
+    case 0x7B:
+    case 0x7C:
+        rngProbe(v);            /* raw entropy, for measuring: never in a release */
+        return 1;
+#endif
 #ifdef PAD_PROBE
     case 0x7E:
         /* A build for tuning the pad only (make PAD_PROBE=1): its live

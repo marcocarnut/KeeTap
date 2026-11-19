@@ -3,6 +3,8 @@
 #   make            tapkey.hex (with its CRC), tapkey.elf
 #   make PAD_PROBE=1   the same with a verb (0x7E) giving the pad's live
 #                   readings, for tuning: never for real use
+#   make RNG_PROBE=1   raw entropy samples (0x7B ADC, 0x7C watchdog
+#                   intervals) for measuring it: never for real use
 CC      = avr-gcc
 MCU     = atmega32u4
 F_CPU   = 16000000
@@ -10,7 +12,7 @@ APP_VER = 19
 CFLAGS  = -mmcu=$(MCU) -DF_CPU=$(F_CPU)UL -Os -std=gnu99 -Wall -Wextra \
           -Wno-unused-parameter -ffunction-sections -fdata-sections \
           -mcall-prologues -I../core -I. -DAPP_VER=$(APP_VER) \
-          $(if $(PAD_PROBE),-DPAD_PROBE=1)
+          $(if $(PAD_PROBE),-DPAD_PROBE=1) $(if $(RNG_PROBE),-DRNG_PROBE=1)
 APPLINK = -nostartfiles -Wl,--gc-sections -Wl,--section-start=.data=0x800200
 SRC     = apphdr.S coreapi.S tapkey.c hidusb.c xtea.S
 HDRS    = ../core/layout.h ../core/core.h hidusb.h xtea.h keymap_us.h

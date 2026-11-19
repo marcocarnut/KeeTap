@@ -935,6 +935,79 @@ static void beep_poll(void)
         beep_off();
 }
 
+#ifdef RNG_PROBE
+/* ==================================================================== */
+/* Raw entropy, for measuring it (make RNG_PROBE=1: never for real use)  */
+/* ==================================================================== */
+
+/* The watchdog's own RC oscillator against the crystal: the watchdog in
+ * interrupt-and-reset mode at its shortest period (16 ms), each interrupt
+ * re-arming it (else the next timeout resets: so a hung app still gets
+ * caught) and taking Timer3, free-running at CK/1. A sample is the low
+ * byte of the interval, which needs no overflow count: the low 16 bits of
+ * a difference are right whatever wrapped. This build takes the watchdog
+ * from the core's supervision (corePoll's wdr keeps it from resetting). */
+static volatile uint8_t  wdt_buf[64], wdt_n;
+static volatile uint16_t wdt_last;
+
+ISR(WDT_vect)
+{
+    uint16_t t = TCNT3;
+    WDTCSR |= (1 << WDIE);                      /* re-armed: see above */
+    if (wdt_n < sizeof wdt_buf)
+        wdt_buf[wdt_n++] = (uint8_t)(t - wdt_last);
+    wdt_last = t;
+}
+
+static void rng_probe_begin(void)
+{
+    TCCR3A = 0;
+    TCCR3B = (1 << CS30);                       /* CK/1, free-running */
+    uint8_t sreg = SREG;
+    cli();
+    asm volatile ("wdr");
+    WDTCSR = (1 << WDCE) | (1 << WDE);
+    WDTCSR = (1 << WDIE) | (1 << WDE);          /* 16 ms, interrupt then reset */
+    SREG = sreg;
+}
+
+/* RNG_PROBE's verbs (hidusb.c):
+ *   0x7B  ADC: [1] = MUX5:0 (bit 5 to ADCSRB's MUX5), [2] = REFS1:0 in
+ *         bits 7:6, [3] = n (<= 16): n conversions back to back, as
+ *         little-endian words from [4]. The pad's pins are left as they are.
+ *   0x7C  watchdog intervals: [3] = how many came (<= 32), from [4]. */
+void rngProbe(uint8_t *v)
+{
+    if (v[0] == 0x7B) {
+        uint8_t n = v[3] > 16 ? 16 : v[3];
+        uint8_t admux = ADMUX, adcsrb = ADCSRB;
+        ADMUX  = (v[2] & 0xC0) | (v[1] & 0x1F);
+        ADCSRB = (adcsrb & ~(1 << MUX5)) | (v[1] & 0x20 ? 1 << MUX5 : 0);
+        convert();                              /* the first after a change */
+        for (uint8_t i = 0; i < n; i++) {
+            convert();
+            uint16_t x = ADC;
+            v[4 + 2 * i] = x;
+            v[5 + 2 * i] = x >> 8;
+        }
+        ADMUX = admux;
+        ADCSRB = adcsrb;
+        v[3] = n;
+    } else {
+        uint8_t sreg = SREG, n;
+        cli();
+        n = wdt_n > 32 ? 32 : wdt_n;
+        for (uint8_t i = 0; i < n; i++)
+            v[4 + i] = wdt_buf[i];
+        for (uint8_t i = n; i < wdt_n; i++)
+            wdt_buf[i - n] = wdt_buf[i];
+        wdt_n -= n;
+        SREG = sreg;
+        v[3] = n;
+    }
+}
+#endif
+
 #ifdef PAD_PROBE
 /* PAD_PROBE's beep (hidusb.c): [4..5] Hz, [6..7] ms. */
 void beepProbe(uint8_t *v)
@@ -1708,6 +1781,14 @@ void app_setup(void)
 /* ...and this, over and over. */
 void app_loop(void)
 {
+#ifdef RNG_PROBE
+    static uint8_t probing;
+    if (!probing) {             /* here, not in app_setup(): the core sets the
+                                   watchdog to 2 s right after that returns */
+        probing = 1;
+        rng_probe_begin();
+    }
+#endif
     hidPoll();
 #if HAVE_TOUCH
     touch_poll();                       /* refreshes touch_state */
