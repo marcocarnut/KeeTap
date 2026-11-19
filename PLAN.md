@@ -90,7 +90,7 @@ Start from `../EPDPages/boot` + `src/usbdev.c` (1.8 KB, polled USB, crash-safe t
 
 - [x] Page recognises the board from INFO (D17, branch `tapkey` in ../DigiMacro; not merged or deployed): profiles, `{tone}` for TapKey only, TapKey app updates, board-bound backups; DigiMacro's test suite passes
 - [ ] Enable `{sign}`/`{refuse}` there when they exist
-- [ ] `{secret}` on TapKey: the page saves `tapkey.key`; digimacro-host only knows 8-digit DigiMacro serials (fix with the daemon work, M6)
+- [x] `{secret}` on TapKey: digimacro-host knows TapKey by its names and 20-digit serial, and takes its serial's line or the `TAPKEY` line (the page's key file) it proves it holds (DigiMacro fb9a035)
 - [ ] Encode `{sign}`/`{refuse}` as new escapes (pick unused `81 xx` codes); the ATtiny85 app must treat them as no-ops or never receive them
 - [ ] Apply to pid.codes for PIDs (DigiMacro ATtiny85 and Beetle); page accepts old and new IDs
 - [ ] App update flow for 128-byte pages and the Beetle's layout
@@ -113,8 +113,8 @@ Start from `../EPDPages/boot` + `src/usbdev.c` (1.8 KB, polled USB, crash-safe t
 - [x] Sign: s = k⁻¹(e + r·d) mod n, r, s ≠ 0; `{sign N}` / `{refuse}` act on the request waiting, otherwise do nothing
 - [x] Protocol over the HID vendor report (D19); beep on a request, every 4 s while it waits; 30 s → TIMEOUT
 - [x] Simulator: `test/test_signer.py` (share binding, keygen gates, sign/refuse/wrong slot/cancel/timeout, replug and unlock, OpenSSL verifies); kernel-attached via usbip, `ssh-keygen -Y verify` accepts its SSHSIG signatures (`tools/tksign.py`)
-- [ ] On the Beetle
-- [ ] The page: `{sign N}`/`{refuse}` in the table editor, for TapKey boards only (D7)
+- [x] On the Beetle (2026-11-19): keygen 1.1 s; a tapped SSHSIG verified by `ssh-keygen -Y verify`; through the garmin daemon too (M6). `{sign N}`/`{refuse}` stop the macro when nothing waits (app 21). App 21's install erased that first key, as D9 says: an update means a new key
+- [x] The page (DigiMacro branch `tapkey`, fb9a035): `{sign N}`/`{refuse}` for TapKey boards only (D7); an SSH keys section (state, fingerprints, OpenSSH line, keygen in an empty slot once the agent gave the share); the firmware dialog names the keys an update erases and wants a box ticked; ships app 21
 
 ## M6 — Signer, daemon side (`../garmin`)  `[ ]`
 
