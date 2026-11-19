@@ -259,6 +259,19 @@ static inline uint16_t ticks(void) { return (uint16_t)millis(); }
                                        pressed with no key -- which no
                                        keystroke byte can say, 0 ending the
                                        macro. 0xF5 would be 6 symbols */
+/* TapKey's, from the same family (arguments no header can have: the
+   header, arg - 1, of six symbols or more):
+ *
+ *      0x81 F0 n  (note dur) x n    {tone}: n notes, n 1..255. A note is
+ *                                   a MIDI number, 1..127 (69 is A4, 440
+ *                                   Hz), or 128 and up for a rest; dur is
+ *                                   in hundredths of a second, 1..255.
+ *                                   Neither byte may be zero. The walk
+ *                                   (find_header) steps over the n pairs
+ *                                   whole, so they may hold any value.
+ *      0x81 EF, 0x81 EE             set aside for {sign} and {refuse}
+ */
+#define JUMP_TONE       0xF0
 
 
 /* Touching the pad stops a macro, so a loop that types or pauses can always
@@ -779,11 +792,13 @@ __attribute__((noinline)) static void touch_seed(uint16_t v)
         touch_win[i] = v;
 }
 
+static uint8_t beeping;         /* the beeper has the pad's pins: beep.c */
+
 void touch_poll(void)
 {
     uint16_t now = ticks();
 
-    if ((uint16_t)(now - touch_last) < TOUCH_EVERY_MS)
+    if (beeping || (uint16_t)(now - touch_last) < TOUCH_EVERY_MS)
         return;
     touch_last = now;
 
@@ -819,7 +834,81 @@ void touch_poll(void)
         touch_seed(reading);
 }
 
+/* ==================================================================== */
+/* The beeper                                                           */
+/* ==================================================================== */
+
+/* The same piezo disc, driven push-pull: Timer4's complementary outputs are
+ * OC4B on PB6 (the pad, the outer ring) and its inverse on PB5 (the inner
+ * terminal), so in fast PWM at half duty the disc sees a square wave of
+ * twice the supply, ~10 V peak to peak. The pad is not read meanwhile, and
+ * afterwards its pin goes back to being driven low between readings, the
+ * inner terminal floats again, and the window of readings starts over at
+ * the average, so the beep is not taken for a touch.
+ *
+ * Timer4 counts from the system clock (PLLFRQ's PLLTM is 0): the prescaler
+ * doubles until the period fits OCR4C's eight bits. */
+#define BEEP_HZ         3500        /* the disc's loudest, taped to the chip */
+
+static uint16_t beep_from, beep_len;
+
+static void beep_on(uint16_t hz)
+{
+    uint32_t top = F_CPU / hz;
+    uint8_t cs = 1;                             /* CK/1 */
+
+    while (top > 256 && cs < 15) {
+        top >>= 1;
+        cs++;
+    }
+    beeping = 1;
+    TCCR4B = 0;
+    TCNT4  = 0;
+    TC4H   = 0;
+    OCR4C  = top - 1;
+    OCR4B  = top / 2;
+    TCCR4D = 0;                                 /* fast PWM */
+    TCCR4A = (1 << COM4B0) | (1 << PWM4B);      /* OC4B and its inverse */
+    PORTB &= ~((1 << PIN_BUTTON) | (1 << PIN_PIEZO));
+    DDRB  |=  (1 << PIN_BUTTON) | (1 << PIN_PIEZO);
+    TCCR4B = cs;
+}
+
+static void beep_off(void)
+{
+    TCCR4B = 0;
+    TCCR4A = 0;
+    PORTB &= ~((1 << PIN_BUTTON) | (1 << PIN_PIEZO));
+    DDRB  &= ~(1 << PIN_PIEZO);                 /* floating again */
+    DDRB  |=  (1 << PIN_BUTTON);                /* the pad, driven low */
+    for (uint8_t i = 0; i < TOUCH_WINDOW; i++)
+        touch_win[i] = touch_base >> 4;
+    touch_last = ticks();
+    beeping = 0;
+}
+
+/* A beep of ms milliseconds, played from app_loop (beep_poll), so nothing
+   waits for it. */
+void beep(uint16_t hz, uint16_t ms)
+{
+    beep_on(hz);
+    beep_from = ticks();
+    beep_len = ms;
+}
+
+static void beep_poll(void)
+{
+    if (beeping && (uint16_t)(ticks() - beep_from) >= beep_len)
+        beep_off();
+}
+
 #ifdef PAD_PROBE
+/* PAD_PROBE's beep (hidusb.c): [4..5] Hz, [6..7] ms. */
+void beepProbe(uint8_t *v)
+{
+    beep(v[4] | v[5] << 8, v[6] | v[7] << 8);
+}
+
 /* PAD_PROBE's verb (hidusb.c): [4..5] the reading, [6..7] the average,
    [8] touched, [9] the input as debounced. */
 void padProbe(uint8_t *v)
@@ -1009,6 +1098,9 @@ uint8_t *find_header(uint8_t want)
 #endif
                 a += 3;
                 if (i == 3) return a;
+            } else if (c == ESC_JUMP && a + 1 < TABLE_TOP
+                       && eeprom_read_byte(a) == JUMP_TONE) {
+                a += 2 + 2 * eeprom_read_byte(a + 1);   /* {tone}: its notes */
             } else if (IS_ESC(c) && c != ESC_MARK) {
                 a++;            /* its argument, which may be anything */
             }
@@ -1082,6 +1174,38 @@ uint8_t pause_poll(uint8_t tenths)
    pause -- and not when the macro is found. A {secret!} that refuses
    before anything shows must look exactly like a code that is not there,
    and a flash of the LED on the way would give it away. */
+/* {tone}: n notes, each played from where the last ended, the pad read
+   between them (not during: the beeper has its pins). Returns 1 to stop
+   the macro: a touch, or a table that is not what it says. */
+static const uint16_t PROGMEM note_hz[12] = {   /* MIDI 120..131: C9..B9 */
+    8372, 8870, 9397, 9956, 10548, 11175, 11840, 12544, 13290, 14080, 14917, 15804
+};
+
+static uint8_t tone_play(uint8_t **ap)
+{
+    uint8_t *a = *ap;
+    uint8_t n = a < TABLE_TOP ? secret_byte(a++) : 0;
+
+    if (!n) return 1;
+    LED_SET(1);
+    do {
+        if (a + 1 >= TABLE_TOP) return 1;
+        uint8_t note = secret_byte(a++), dur = secret_byte(a++);
+        if (!note || !dur) return 1;
+        if (!(note & 0x80))
+            beep_on(pgm_read_word(&note_hz[note % 12]) >> (10 - note / 12));
+        uint16_t t = ticks(), len = dur * 10;
+        while ((uint16_t)(ticks() - t) < len) {
+            hidPoll();
+            clocks_poll();
+        }
+        if (beeping) beep_off();
+        if (touched()) return 1;
+    } while (--n);
+    *ap = a;
+    return 0;
+}
+
 uint8_t macro_play(uint8_t *a)
 {
     uint8_t  refused = 0;
@@ -1156,6 +1280,8 @@ uint8_t macro_play(uint8_t *a)
                 } else {
                     mark = 0;           /* done; carry on past the repeat */
                 }
+            } else if (c == ESC_JUMP && arg == JUMP_TONE) {
+                if (tone_play(&a)) break;
             } else if (c == ESC_JUMP && arg == JUMP_CLEAR) {
                 lock_clear();           /* the owner's own way round the lockout */
             } else if (c == ESC_JUMP && arg == JUMP_ALONE) {
@@ -1456,6 +1582,7 @@ void app_loop(void)
     handle_input();
     clocks_poll();
     update_led();
+    beep_poll();
 #if HAVE_IR
     if (FLAGS & FLAG_IR) ir_poll();
 #endif

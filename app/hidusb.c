@@ -18,6 +18,7 @@
 
 #ifdef PAD_PROBE
 void padProbe(uint8_t *v);     /* tapkey.c */
+void beepProbe(uint8_t *v);
 #endif
 
 /* ===================================================================== */
@@ -310,6 +311,9 @@ uint8_t app_request(uint8_t *v)
            readings, ungated. Never in a release: a host watching the pad
            would see codes being tapped. */
         padProbe(v);
+        return 1;
+    case 0x7D:
+        beepProbe(v);           /* [4..5] Hz, [6..7] ms */
         return 1;
 #endif
 

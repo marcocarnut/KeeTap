@@ -119,7 +119,29 @@ def s_tap_and_hold():
     check(k == b'KEYBYTES', 'WRITE above 512: the key slot untouched (%s)' % k)
 
 
-SCENARIOS = [s_tap_and_hold]
+def s_tone():
+    """{tone}: a macro types, plays notes, types on; the table walk steps
+    over the notes whatever their bytes (0x80, 0x01 look like escapes)."""
+    tone = [0x81, 0xF0, 3, 69, 30, 0x80, 20, 0x80, 0x01]
+    ee = eeprom(entry('.', text('a') + tone + text('b')), entry('-', text('c')))
+    sim = AppSim('tone', ee)
+    try:
+        sim.connect()
+        sim.pad(PAD)
+        b = sim.power()
+        time.sleep(1.0)
+        sim.pad('tap 120')
+        t0 = time.time()
+        t = typed(b, quiet=2.0)
+        check(t == 'ab', 'a{tone}b types "%s" around the notes' % t)
+        sim.pad('tap 450')
+        t = typed(b)
+        check(t == 'c', 'the entry after the notes is found: "%s"' % t)
+    finally:
+        sim.stop()
+
+
+SCENARIOS = [s_tap_and_hold, s_tone]
 
 
 def main():

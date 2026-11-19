@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Wait for the window (a 4 s hold on the pad), then write a test table
-('.' -> "Hello", '-' -> "TapKey works") and install an app.
+('.' -> "Hello", '-' -> "TapKey works", '..' -> a tune) and install an app.
 
   settable_test.py APP.hex [WAIT_SECONDS]
 """
@@ -31,7 +31,19 @@ def entry(code, s):
     return bytes([(bits << 3) | (len(code) - 1)] + keys(s) + [0])
 
 
-table = entry('.', 'Hello') + entry('-', 'TapKey works') + b'\xff'
+def ode():
+    """{tone}: Ode to Joy's opening, two octaves up (the disc is weak low)."""
+    E, F, G, D, C = 88, 89, 91, 86, 84
+    notes = [E, E, F, G, G, F, E, D, C, C, D, E, E, D, D]
+    lens = [22] * 12 + [33, 11, 44]
+    out = []
+    for n, d in zip(notes, lens):
+        out += [n, d, 0x80, 3]          # a short rest: repeated notes apart
+    return [0x81, 0xF0, len(out) // 2] + out
+
+
+table = (entry('.', 'Hello') + entry('-', 'TapKey works')
+         + bytes([0x01]) + bytes(ode()) + b'\0' + b'\xff')   # '..'
 fd = os.open(tk.find(), os.O_RDWR)
 end = time.time() + (float(sys.argv[2]) if len(sys.argv) > 2 else 120)
 print('waiting for a 4-second hold on the pad...', flush=True)
@@ -47,8 +59,11 @@ for at in range(0, len(table), 32):
     r = tk.ask(fd, 0x61, at, len(chunk), chunk)
     if r[0] != 0x61:
         sys.exit('WRITE refused at %d' % at)
-r = tk.ask(fd, 0x60, 0, len(table))
-print('table written and read back: %s' % ('ok' if r[4:4 + len(table)] == table else 'MISMATCH'), flush=True)
+back = b''
+for at in range(0, len(table), 32):        # READ answers 32 bytes at most
+    n = min(32, len(table) - at)
+    back += tk.ask(fd, 0x60, at, n)[4:4 + n]
+print('table written and read back: %s' % ('ok' if back == table else 'MISMATCH'), flush=True)
 tk.update(fd, sys.argv[1])
 os.close(fd)
 time.sleep(2)
