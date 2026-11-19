@@ -100,6 +100,18 @@ def update(fd, path):
     print('%d pages written in %.1f s, committed' % (len(pages), time.time() - t0))
 
 
+def clock(fd):
+    """CLOCK, read: the time, and how it is kept"""
+    r = ask(fd, 0x6C)
+    t = int.from_bytes(r[4:8], 'little')
+    trim = int.from_bytes(r[11:13], 'little', signed=True)
+    ppm = int.from_bytes(r[13:15], 'little', signed=True)
+    print('clock %s%s.%03d, %s; trim %+.2f ppm; the timer runs %+d ppm (learned)'
+          % ('' if r[10] else 'unset: ', time.strftime('%Y-%m-%d %H:%M:%S', time.gmtime(t)),
+             r[8] | r[9] << 8, 'by the host\'s USB frames' if r[15] else 'by the timer',
+             trim / 100, ppm))
+
+
 def main():
     a = sys.argv[1:] or ['info']
     path = find()
@@ -115,6 +127,16 @@ def main():
         update(fd, a[1])
     elif a[0] == 'type':
         print(ask(fd, 0x70).hex(' '))
+    elif a[0] == 'clock':
+        clock(fd)
+    elif a[0] == 'trim':
+        # tk.py trim PPM: the clock's trim, 0.01 ppm steps, positive runs it
+        # faster; 'none' clears it. A WRITE: hold the pad, give the password.
+        v = 0xFFFF if a[1] == 'none' else round(float(a[1]) * 100) & 0xFFFF
+        r = ask(fd, 0x61, 0x3B0, 2, bytes([v & 0xFF, v >> 8]))
+        if r[0] == 0xEE:
+            sys.exit('refused: hold the pad to open the window (and give the password)')
+        clock(fd)
     elif a[0] == 'secs':
         r = ask(fd, 0x73)
         print('%d tenths' % (r[4] | r[5] << 8))

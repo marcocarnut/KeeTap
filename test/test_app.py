@@ -233,7 +233,43 @@ def s_totp():
         sim.stop()
 
 
-SCENARIOS = [s_tap_and_hold, s_tone, s_totp]
+
+
+def s_clock_trim():
+    """The clock's trim (0x3B0, 0.01 ppm): none at first, set by WRITE in
+    the window, reported by CLOCK with the learned error and the source."""
+    sim = AppSim('trim', eeprom(entry('.', text('a'))))
+    try:
+        sim.connect()
+        sim.pad(PAD)
+        b = sim.power()
+        r = ask(b, 0x6C)
+        trim = int.from_bytes(bytes(r[11:13]), 'little', signed=True)
+        check(trim == 0, 'no trim at first (%d)' % trim)
+        time.sleep(1.0)
+        check(r[15] == 1, 'the clock goes by the host\'s frames')
+        check(ask(b, tc.WRITE, 0x3B0, 2, (-1234).to_bytes(2, 'little', signed=True))[0] == tc.REFUSED,
+              'the trim: a WRITE, refused with the window shut')
+        sim.pad('hold 4500')
+        time.sleep(5.0)
+        ask(b, tc.WRITE, 0x3B0, 2, (-1234).to_bytes(2, 'little', signed=True))
+        r = ask(b, 0x6C)
+        trim = int.from_bytes(bytes(r[11:13]), 'little', signed=True)
+        check(trim == -1234, 'set in the window: -12.34 ppm (%d)' % trim)
+        b = sim.power()
+        r = ask(b, 0x6C)
+        trim = int.from_bytes(bytes(r[11:13]), 'little', signed=True)
+        check(trim == -1234, 'kept across a replug (%d)' % trim)
+        sim.pad('hold 4500')
+        time.sleep(5.0)
+        ask(b, tc.WRITE, 0x3B0, 2, b'\xff\xff')
+        r = ask(b, 0x6C)
+        check(r[11] == 0 and r[12] == 0, 'cleared (0xFFFF): none')
+    finally:
+        sim.stop()
+
+
+SCENARIOS = [s_tap_and_hold, s_tone, s_totp, s_clock_trim]
 
 
 def main():

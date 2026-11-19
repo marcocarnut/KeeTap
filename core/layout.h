@@ -93,7 +93,9 @@
  *   0x380..0x39F   DigiMacro's 32 bytes of settings, each at its offset
  *                  from DigiMacro's 0x1E0 (TK_SETTINGS), password included
  *                  (DM_PASS_ADDR: core.h)
- *   0x3A0..0x3BF   TapKey's own settings
+ *   0x3A0..0x3BF   TapKey's own settings: 0x3A0 the signer's share check
+ *                  (8), 0x3A8 its slots' counters (4 each), 0x3B0 the
+ *                  clock's trim (int16, 0.01 ppm; 0xFFFF = none)
  *   0x3C0..0x3FF   the key area: two slots of 32 bytes for the signer's
  *                  keys, wrapped. No USB verb reads or writes it (the app's
  *                  READ and WRITE stop below it), and the core erases it
@@ -103,6 +105,7 @@
 #define TK_TABLE_TOP    0x380
 #define TK_SETTINGS     0x380           /* DigiMacro's 0x1E0 */
 #define TK_OWN          0x3A0
+#define TK_CLOCK_TRIM   (TK_OWN + 0x10)
 #define TK_KEY_ADDR     0x3C0
 #define TK_KEY_LEN      64
 #define TK_KEY_SLOTS    2

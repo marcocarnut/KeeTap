@@ -61,6 +61,9 @@ static uint16_t clk_frame, clk_tick;    /* where clock_poll() last looked */
 static int16_t  clk_ppm;        /* the timer's error, ticks against frames */
 static int32_t  clk_frac;       /* its correction owed, in ppm-ms */
 static uint32_t cal_frames, cal_ticks;  /* frames and ticks while both ran */
+static int16_t  clk_trim;       /* the owner's, on top: 0.01 ppm (TK_CLOCK_TRIM) */
+static int32_t  clk_tfrac;      /* its correction owed, in 0.01 ppm-ms */
+static uint8_t  clk_frames;     /* the last poll went by the frames */
 
 /* It also counts the core's update window, in tenths (layout.h). */
 ISR(TIMER1_COMPA_vect)
@@ -98,11 +101,26 @@ static uint16_t frame(void)
 
 static void clock_add(uint16_t m)
 {
-    clk_ms += m;
+    /* the trim: m ms plus m * trim * 1e-8 */
+    clk_tfrac += (int32_t)m * clk_trim;
+    int8_t fix = clk_tfrac / 100000000L;
+    clk_tfrac -= (int32_t)fix * 100000000L;
+    if (fix < 0 && (uint16_t)-fix > m) {        /* not enough to take from: */
+        clk_tfrac += (int32_t)fix * 100000000L; /* owe it to the next */
+        fix = 0;
+    }
+    clk_ms += m + fix;
     while (clk_ms >= 1000) {
         clk_ms -= 1000;
         clk_s++;
     }
+}
+
+/* The trim, from the EEPROM: at power-on and after every WRITE */
+static void clock_trim_load(void)
+{
+    uint16_t t = eeprom_read_word((const uint16_t *)TK_CLOCK_TRIM);
+    clk_trim = t == 0xFFFF ? 0 : (int16_t)t;
 }
 
 /* The clock brought up to now: by the host's frames when they are coming
@@ -126,6 +144,7 @@ static void clock_poll(void)
     int16_t off = (int16_t)df - (int16_t)dt;
     if (dt < 2000 && off <= (int16_t)(dt / 16 + 2) && -off <= (int16_t)(dt / 16 + 2)) {
         clock_add(df);
+        clk_frames = 1;
         cal_frames += df;
         cal_ticks += dt;
         if (cal_ticks >= 60000) {       /* a minute of both: the timer's error */
@@ -136,6 +155,7 @@ static void clock_poll(void)
         }
         return;
     }
+    clk_frames = 0;
     clk_frac -= (int32_t)dt * clk_ppm;  /* fast by clk_ppm: take it back */
     int16_t fix = clk_frac / 1000000;
     clk_frac -= (int32_t)fix * 1000000;
@@ -209,6 +229,7 @@ uint8_t hidAllowed(void)
    bytes at DM_SERIAL_ADDR stay where DigiMacro has them, unused. */
 void hidBegin(void)
 {
+    clock_trim_load();
     TCCR1A = 0;
     TCCR1B = (1 << WGM12) | (1 << CS11) | (1 << CS10);
     OCR1A  = F_CPU / 64 / 1000 - 1;
@@ -412,6 +433,11 @@ uint8_t app_request(uint8_t *v)
             d[4] = m;
             d[5] = m >> 8;
             d[6] = ok;
+            d[7] = clk_trim;    /* [11..12] the trim, 0.01 ppm */
+            d[8] = clk_trim >> 8;
+            d[9] = clk_ppm;     /* [13..14] the timer's error, learned, ppm */
+            d[10] = clk_ppm >> 8;
+            d[11] = clk_frames; /* [15] going by the host's frames */
             return 1;
         }
         break;                  /* setting it: both gates, below */
@@ -565,6 +591,7 @@ uint8_t app_request(uint8_t *v)
     case DM_FUNC_WRITE:
         for (; n && IN_EEPROM(addr); n--, addr++)
             eeprom_update_byte((uint8_t *)addr, *d++);
+        clock_trim_load();      /* it might have been the trim */
         hidKeyForget();         /* the secrets, or their check value, may
                                    not be what the key was for any more */
         goto done;              /* it might have been the password */
