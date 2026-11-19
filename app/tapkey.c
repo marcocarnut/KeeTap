@@ -6,7 +6,8 @@
  *   the pad      a piezo disc's outer ring on D10 (PB6, ADC13), read
  *                through the ADC as EPDPages does it (../EPDPages/src/
  *                touch.c, input.c), not by timing the pull-up; its inner
- *                terminal on D9 (PB5) floats, for the beeper to come
+ *                terminal on D9 (PB5) floats while the pad is read, and is held low
+ *                with it between readings (bleeding the disc's piezo charge)
  *   the remote   on RX (PD2, INT2)
  *   the LED      D13 (PC7)
  *
@@ -739,10 +740,9 @@ static void touch_begin(void)
     ADMUX  = (1 << REFS0);                      /* AVcc reference */
     ADCSRA = (1 << ADEN) | ADC_PRESCALE;
     DIDR2 |= (1 << (TOUCH_ADC_CH - 8)) | (1 << (PIEZO_ADC_CH - 8));
-    DDRB  &= ~(1 << PIN_PIEZO);                 /* the inner terminal floats, */
-    PORTB &= ~(1 << PIN_PIEZO);                 /* no pull-up, no input buffer */
-    PORTB &= ~(1 << PIN_BUTTON);
-    DDRB  |=  (1 << PIN_BUTTON);                /* driven low between readings */
+    PORTB &= ~((1 << PIN_BUTTON) | (1 << PIN_PIEZO));
+    DDRB  |=  (1 << PIN_BUTTON) | (1 << PIN_PIEZO); /* both driven low between
+                                                   readings: see touch_read() */
 }
 
 static void convert(void)
@@ -776,14 +776,23 @@ static uint16_t share(void)
     return v;
 }
 
+/* The disc's inner terminal floats while the pad is read -- driven, it
+   would add the disc's nanofarads to the pad and drown the finger's few
+   picofarads -- and is held low with the pad the rest of the time. A piezo
+   makes charge when pressed, and a terminal left floating keeps it: enough,
+   measured, to lift the idle readings for seconds after a tap, on and off,
+   and hold a released touch down. Both low between readings bleeds it
+   every 2 ms. */
 __attribute__((noinline)) uint16_t touch_read(void)
 {
     uint16_t m = 0;
 
+    DDRB &= ~(1 << PIN_PIEZO);                  /* float it for the reading */
     for (uint8_t r = TOUCH_REPS; r; r--) {
         uint16_t v = share();
         if (v > m) m = v;
     }
+    DDRB |= (1 << PIN_PIEZO);                   /* and low again (PORTB's 0) */
     return m;
 }
 
@@ -815,14 +824,18 @@ void touch_poll(void)
             reading = touch_win[i];
     touch_raw = reading;
 
-    /* EPDPages' thresholds: a sixteenth above the average is a finger, and
-       once it is one, a thirty-second above keeps it one. DigiMacro's
-       rules for the average follow (its comments, kept above the original,
-       tell why each is the way it is): it follows only an untouched pad,
-       at a rate fixed in time, and a touch that outlasts any real one is
-       drift, met by moving the average. */
+    /* An eighth above the average is a finger, and once it is one, a
+       sixteenth above keeps it one. EPDPages' were half that, from a bare
+       wire whose idle readings stay within +-5; the piezo disc's (2026-11-19)
+       go from -24 to +23 about an average of ~540, in two clusters, and a
+       release threshold inside the upper one held released touches down.
+       A tap reads +300..+400. DigiMacro's rules for the average follow (its
+       comments, kept above the original, tell why each is the way it is):
+       it follows only an untouched pad, at a rate fixed in time, and a
+       touch that outlasts any real one is drift, met by moving the
+       average. */
     uint16_t base = touch_base >> 4;
-    uint16_t q    = base >> 4;
+    uint16_t q    = base >> 3;
     uint16_t thr  = touch_state ? base + (q >> 1) + 2 : base + q + 4;
     touch_state = reading > thr;
 
@@ -847,7 +860,7 @@ void touch_poll(void)
  * terminal), so in fast PWM at half duty the disc sees a square wave of
  * twice the supply, ~10 V peak to peak. The pad is not read meanwhile, and
  * afterwards its pin goes back to being driven low between readings, the
- * inner terminal floats again, and the window of readings starts over at
+ * inner terminal is held low again, and the window of readings starts over at
  * the average, so the beep is not taken for a touch.
  *
  * Timer4 counts from the system clock (PLLFRQ's PLLTM is 0): the prescaler
@@ -883,8 +896,8 @@ static void beep_off(void)
     TCCR4B = 0;
     TCCR4A = 0;
     PORTB &= ~((1 << PIN_BUTTON) | (1 << PIN_PIEZO));
-    DDRB  &= ~(1 << PIN_PIEZO);                 /* floating again */
-    DDRB  |=  (1 << PIN_BUTTON);                /* the pad, driven low */
+    DDRB  |=  (1 << PIN_BUTTON) | (1 << PIN_PIEZO); /* both low, as between
+                                                   readings */
     for (uint8_t i = 0; i < TOUCH_WINDOW; i++)
         touch_win[i] = touch_base >> 4;
     touch_last = ticks();
