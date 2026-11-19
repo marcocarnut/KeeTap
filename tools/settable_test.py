@@ -2,7 +2,7 @@
 """Wait for the window (a 4 s hold on the pad), then write a test table
 ('.' -> "Hello", '-' -> "TapKey works", '..' -> a tune) and install an app.
 
-  settable_test.py APP.hex [WAIT_SECONDS]
+  settable_test.py APP.hex|- [WAIT_SECONDS]     (- : write the table only)
 """
 import os
 import sys
@@ -64,7 +64,8 @@ for at in range(0, len(table), 32):        # READ answers 32 bytes at most
     n = min(32, len(table) - at)
     back += tk.ask(fd, 0x60, at, n)[4:4 + n]
 print('table written and read back: %s' % ('ok' if back == table else 'MISMATCH'), flush=True)
-tk.update(fd, sys.argv[1])
+if sys.argv[1] != '-':
+    tk.update(fd, sys.argv[1])
 os.close(fd)
 time.sleep(2)
 fd = os.open(tk.find(), os.O_RDWR)
