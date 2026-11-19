@@ -11,7 +11,13 @@ CFLAGS  = -mmcu=$(MCU) -DF_CPU=$(F_CPU)UL -Os -std=gnu99 -Wall -Wextra \
 APPLINK = -nostartfiles -Wl,--gc-sections -Wl,--section-start=.data=0x800200
 APPSRC  = ../app/apphdr.S ../app/coreapi.S
 
-all: core testapp1.hex testapp2.hex
+all: core testapp1.hex testapp2.hex rngbuilds
+
+# the app as RNG_PROBE builds, as for a board and with the simulator's noise
+rngbuilds:
+	$(MAKE) -C ../app -B RNG_PROBE=1 && cp ../app/tapkey.hex tapkey-rngprobe.hex
+	$(MAKE) -C ../app -B RNG_PROBE=1 RNG_SIM_NOISE=1 && cp ../app/tapkey.hex tapkey-rngsim.hex
+	$(MAKE) -C ../app -B
 
 core:
 	$(MAKE) -C ../core
@@ -26,10 +32,12 @@ testapp%.hex: testapp%.elf
 
 test: all
 	python3 test_core.py
+	python3 test_app.py
+	python3 test_rng.py
 
 clean:
 	$(RM) testapp*.elf testapp*.bin testapp*.hex
 
-.PHONY: all core test clean
+.PHONY: all core rngbuilds test clean
 
 .SECONDARY:

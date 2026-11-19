@@ -18,6 +18,9 @@
 
 #ifdef RNG_PROBE
 void rngProbe(uint8_t *v);     /* tapkey.c */
+void rngProbeSamples(uint8_t *v);   /* rng.c */
+void rngProbeWdt(uint8_t *v);
+#include "rng.h"
 #endif
 #ifdef PAD_PROBE
 void padProbe(uint8_t *v);     /* tapkey.c */
@@ -406,8 +409,18 @@ uint8_t app_request(uint8_t *v)
 
 #ifdef RNG_PROBE
     case 0x7B:
-    case 0x7C:
         rngProbe(v);            /* raw entropy, for measuring: never in a release */
+        return 1;
+    case 0x7A:
+        rngProbeSamples(v);     /* the pool's own bandgap samples, as absorbed */
+        return 1;
+    case 0x79:
+        rngProbeWdt(v);         /* the boot's watchdog intervals */
+        return 1;
+    case 0x78:                  /* the pool: [4] status, [5..20] 16 bytes */
+        v[4] = rng_status();
+        if (!rng_get(v + 5, 16))
+            memset(v + 5, 0, 16);
         return 1;
 #endif
 #ifdef PAD_PROBE

@@ -33,6 +33,7 @@ Sibling projects referenced: `../microecc`, `../DigiMacro`, `../EPDPages`, `../D
 | D15 | `{tone}` = `0x81 F0 n` + n × (MIDI note 1..127 or rest ≥ 128, duration ×10 ms); `0x81 EF`/`EE` set aside for `{sign}`/`{refuse}`. Beeper: Timer4 push-pull on D10/D9, loudest ~3500 Hz on the taped disc. | Cheap note table (octaves are shifts); the table walk steps over the notes so their bytes are free. |
 | D16 | Signing keys live in the key area's slots, never in the table; `{sign N}` names a slot. Precomputed tuples (k, k⁻¹, r) are key-independent; r·d is computed at sign time (~1 ms). | A key in the table would be readable over USB (behind a hold) and decryptable with the host's K: no stronger than a DigiMacro secret. |
 | D17 | One page for both boards: DigiMacro's page, branch `tapkey` in ../DigiMacro (board profiles from INFO, `{tone}`, TapKey app updates, board-bound backups). | Reuse the page; DigiMacro boards keep every old behaviour. |
+| D18 | The core stays as it is; the watchdog is sampled for entropy only at power-on, in `app_setup()`. Bandgap credited 1/4 bit/sample (assessed 0.79); differential channels never credited. | Sampling and supervising cannot share one watchdog without losing the reset when interrupts are off; a seeded, ratcheted pool needs no continuous watchdog. |
 
 ---
 
@@ -92,13 +93,15 @@ Start from `../EPDPages/boot` + `src/usbdev.c` (1.8 KB, polled USB, crash-safe t
 - [ ] Apply to pid.codes for PIDs (DigiMacro ATtiny85 and Beetle); page accepts old and new IDs
 - [ ] App update flow for 128-byte pages and the Beetle's layout
 
-## M4 — RNG  `[ ]`
+## M4 — RNG  `[~]`
 
-- [ ] Port DigisparkRNG's Ascon pool, credit rule and health tests (`../DigisparkRNG/clockdrift_rng`)
-- [ ] Sources: watchdog-vs-crystal interval jitter (timer at clk/1, polled) and differential ADC noise (ADC1−ADC0, 200×)
-- [ ] **Re-measure entropy** on the Beetle (raw dumps, SP 800-90B `ea_non_iid`, restart test). Credits and cutoffs come from that, not from the ATtiny85 numbers
-- [ ] Fail closed: no keygen or nonce until seeded (≥ 256, preferably 512 credited bits) and health tests pass
-- [ ] Hedged nonces: k = XOF(domain ‖ key ‖ pool output ‖ counter), reduced mod n
+- [x] Measured (2026-11-19, `make RNG_PROBE=1` + `tools/rawcap.py`, SP 800-90B `ea_non_iid` from ../DigisparkRNG): bandgap vs AVcc (MUX 0x1E) **0.79** bits/sample; temperature sensor 0.37; differential 0x0F 2.79 and 0x3C 1.82, but those ride on unconnected pins (environment-dependent: never credited). Floating single-ended inputs swing with settling transients.
+- [x] The watchdog cannot be sampled continuously: the core's `corePoll()` `wdr` keeps restarting it. Sampled at power-on instead, borrowed in `app_setup()` (core unchanged, D18).
+- [x] `app/rng.c`: Ascon sponge (ascon-c avr_lowsize, CC0), self-test; bandgap batches of 16 (after a discard) from the loop, credited 1/4 bit, health tests RCT 52 / APT 374 (H = 0.79, α = 2⁻⁴⁰); boot watchdog seed of 128 intervals credited 1/2 bit only if all pass (RCT 81 / APT 432 for H = 0.5), bounded wait; 512 credited bits to seed; squeeze on demand, ratchet after every request; fail closed.
+- [x] Sim tests (`test/test_rng.py`): noiseless ADC → bandgap health failure → no output; with `RNG_SIM_NOISE` → seeded, 50 distinct outputs, ~50 % ones. (The sim's watchdog is patterned yet passes health tests: they catch dead sources, not weak ones.)
+- [ ] Re-measure in place on the board: the pool's own bandgap samples (0x7A) → `ea_non_iid`; set the final credit from that
+- [ ] Measure the boot watchdog intervals (0x79, 128 per power cycle, appended over many boots) → credit
+- [ ] Hedged nonces (with M5): k = XOF(domain ‖ key ‖ pool output ‖ counter), reduced mod n
 
 ## M5 — Signer, device side  `[ ]`
 
