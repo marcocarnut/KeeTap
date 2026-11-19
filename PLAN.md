@@ -76,7 +76,8 @@ Start from `../EPDPages/boot` + `src/usbdev.c` (1.8 KB, polled USB, crash-safe t
 - [x] Touch pad: EPDPages' ADC method and thresholds on the piezo's outer ring (D10), inner terminal floating (D9, DIDR set). On hardware (2026-11-19, 15 mm disc taped to the chip, no series resistor): idle 544–563, a finger +54..+467 (median +407) against a threshold of ~+38; taps, dashes and a 6 s hold all register. `make PAD_PROBE=1` + `tools/padwatch.py` for tuning **Fixed 2026-11-19:** released touches sometimes stayed down (dot read as dash, an unasked window, a dot read as `..`): idle readings cluster at ~-6 and ~+17 (to +28), and EPDPages' release threshold (+18) sat inside the upper cluster. Now press at average+1/8 (~+72), release at +1/16 (~+36); the inner terminal is held low between readings to bleed piezo charge. Re-measured: no stuck touches, taps +421 median.
 - [x] Beeper: Timer4 complementary PWM on D9/D10 (~10 Vpp); loudest ~3500 Hz on the taped disc; the pad's readings start over after a beep. `{tone}` (D15) plays melodies from macros (on hardware: Ode to Joy)
 - [x] EEPROM map for 1 KB: layout B (D14)
-- [ ] Clock from USB frames (`UDFNUM`), clock set via CLOCK/KEYAUTH as today; `{totp}` via tinytotp PRECOMP
+- [x] Clock and `{totp}` as DigiMacro 19 (app version 19): clock off the crystal (keeps time while the host sleeps), CLOCK 0x6C (read ungated; set behind hold + password), KEYAUTH with the time; `{totp}` = `0x80 7F` + 40 bytes of midstates, HMAC-SHA1 in C (`sha1_block` ~1.2 KB; tinytotp's 372-byte asm could replace it if flash gets tight). Sim: RFC 6238 vector, no-clock `000000` stop, KEYAUTH time.
+- [ ] Lock the clock to USB frames (`UDFNUM`) if the crystal drifts too much in practice
 - [x] Sim test `test/test_app.py`: tap/dash typing, unknown code, hold → window, READ/WRITE never reach the key slot
 - [ ] Reuse DigiMacro's scenario tests where possible (`test/diff/scenarios.py`) against `sim32u4`
 

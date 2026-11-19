@@ -16,8 +16,9 @@
 
 /* The app's version, in INFO's [13] (from its header: app/apphdr.S, set
    by the Makefile). TapKey's app counts on from DigiMacro's, which the page
-   reads features from: 17 is DigiMacro 17's -- the mouse, {clear}, {Gui}
-   alone -- on TapKey's core. */
+   reads features from: 19 is DigiMacro 19's -- the mouse, {clear}, {Gui}
+   alone, {totp} and the clock (but not its trim: a crystal needs none) --
+   on TapKey's core. */
 
 #define DM_FUNC_RESTART     0x42    /* off the bus and back, as if replugged */
 #define DM_FUNC_READ        0x60    /* address, count -> EEPROM */
@@ -31,6 +32,9 @@
 #define DM_FUNC_KEYAUTH     0x6A    /* count, the secrets' key; needs no gate */
 #define DM_FUNC_PROVE       0x6B    /* count, 8 bytes -> them encrypted under
                                        the check value; needs no gate */
+#define DM_FUNC_CLOCK       0x6C    /* count 0: [4..7] seconds since 1970,
+                                       [8..9] ms, [10] set -- no gate; count
+                                       4: set it from [4..7], both gates */
 
 #define DM_INFO_EESIZE      5       /* [5..6] EEPROM size */
 #define DM_INFO_STATE       7       /* [7] the state byte */
@@ -74,6 +78,8 @@ uint8_t hidKeyState(void);
 uint8_t hidKeyAuth(const uint8_t *p, uint8_t n);
 uint8_t hidProve(uint8_t *p, uint8_t n);
 void    hidKeyForget(void);
+void    hidClockSet(uint32_t t);            /* seconds since 1970, now */
+uint8_t hidClock(uint32_t *t, uint16_t *m); /* -> whether it has been set */
 
 #ifdef __cplusplus
 }

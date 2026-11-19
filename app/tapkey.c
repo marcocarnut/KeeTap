@@ -274,6 +274,20 @@ static inline uint16_t ticks(void) { return (uint16_t)millis(); }
  */
 #define JUMP_TONE       0xF0
 
+/* {totp}, as DigiMacro 19 has it (its README, "The escapes"):
+ *
+ *      0x80 7F  m0 ... m39   the HMAC-SHA1 midstates after the key's ipad
+ *                            and opad blocks (RFC 2104 4), inner first, each
+ *                            byte-reversed (five little-endian words, h4
+ *                            first). The forty may hold anything: the walk
+ *                            steps over them whole.
+ *
+ * It types the six digits an authenticator shows now (RFC 6238, 30 s), or,
+ * with the clock unset, 000000 -- and then stops the macro, so an {Enter}
+ * after it is not pressed. */
+#define TOTP_MARK       0x7F
+#define TOTP_BYTES      40
+
 
 /* Touching the pad stops a macro, so a loop that types or pauses can always
    be got out of. What cannot is a loop that does neither -- macros that only
@@ -621,7 +635,7 @@ uint8_t hidKeyAuth(const uint8_t *p, uint8_t n)
 {
     uint8_t b[8], diff = 0, w;
 
-    if (n != DM_KEY_LEN) return 0;
+    if (n != DM_KEY_LEN && n != DM_KEY_LEN + 4) return 0;   /* 20: and the time */
     if (key_pausing && (uint16_t)(ticks() - key_failed) < PASS_PAUSE_MS)
         return 0;
     key_pausing = 0;
@@ -636,6 +650,8 @@ uint8_t hidKeyAuth(const uint8_t *p, uint8_t n)
         return 0;
     }
     memcpy(sec.key, p, DM_KEY_LEN);
+    if (n == DM_KEY_LEN + 4)    /* the time, taken only with the right key */
+        hidClockSet(p[16] | (uint32_t)p[17] << 8 | (uint32_t)p[18] << 16 | (uint32_t)p[19] << 24);
     w = eeprom_read_byte(KEY_WAIT);
     key_left = (uint8_t)(w - 1) < LOCK_WAIT_MAX ? w : LOCK_WAIT_DEF;
     key_tick = ticks();
@@ -1107,7 +1123,9 @@ uint8_t *find_header(uint8_t want)
            than walking on into the reserved bytes above it. */
         uint8_t c;
         while (a < TABLE_TOP && (c = eeprom_read_byte(a++))) {
-            if (c == ESC_IR) {
+            if (c == ESC_IR && a < TABLE_TOP && eeprom_read_byte(a) == TOTP_MARK) {
+                a += 1 + TOTP_BYTES;    /* {totp}: its midstates, whole */
+            } else if (c == ESC_IR) {
                 uint8_t i = 0;
 #if HAVE_IR
                 if (want == IR_WANT)
@@ -1223,6 +1241,103 @@ static uint8_t tone_play(uint8_t **ap)
     return 0;
 }
 
+/* SHA-1's compression, h += f(h, the 64 bytes at m): enough for HMAC from
+   midstates, which is all {totp} needs. */
+static __attribute__((noinline)) uint32_t rol32(uint32_t x, uint8_t n)
+{
+    return x << n | x >> (32 - n);
+}
+
+static void sha1_block(uint32_t h[5], const uint8_t *m)
+{
+    uint32_t w[16], a = h[0], b = h[1], c = h[2], d = h[3], e = h[4];
+
+    for (uint8_t i = 0; i < 16; i++, m += 4)
+        w[i] = (uint32_t)m[0] << 24 | (uint32_t)m[1] << 16 | (uint16_t)m[2] << 8 | m[3];
+    for (uint8_t t = 0; t < 80; t++) {
+        uint32_t f, k;
+        if (t >= 16)
+            w[t & 15] = rol32(w[(t + 13) & 15] ^ w[(t + 8) & 15] ^ w[(t + 2) & 15] ^ w[t & 15], 1);
+        if (t < 20)      f = (b & c) | (~b & d),          k = 0x5A827999;
+        else if (t < 40) f = b ^ c ^ d,                   k = 0x6ED9EBA1;
+        else if (t < 60) f = (b & c) | (b & d) | (c & d), k = 0x8F1BBCDC;
+        else             f = b ^ c ^ d,                   k = 0xCA62C1D6;
+        uint32_t x = rol32(a, 5) + f + e + k + w[t & 15];
+        e = d; d = c; c = rol32(b, 30); b = a; a = x;
+    }
+    h[0] += a; h[1] += b; h[2] += c; h[3] += d; h[4] += e;
+}
+
+/* A midstate from its 20 bytes as the table has them */
+static void midstate(uint32_t h[5], const uint8_t *p)
+{
+    for (uint8_t i = 0; i < 5; i++) {
+        const uint8_t *q = p + 4 * (4 - i);
+        h[i] = q[0] | (uint32_t)q[1] << 8 | (uint32_t)q[2] << 16 | (uint32_t)q[3] << 24;
+    }
+}
+
+/* The six digits for the 30-second step t: HMAC-SHA1(K, t) from the
+   midstates, then RFC 4226's dynamic truncation. */
+static uint32_t totp(const uint8_t *ms, uint32_t t)
+{
+    uint8_t blk[64];
+    uint32_t h[5];
+
+    memset(blk, 0, sizeof blk);
+    for (uint8_t i = 0; i < 4; i++)
+        blk[7 - i] = t >> (8 * i);              /* the counter, big-endian */
+    blk[8] = 0x80;
+    blk[62] = (64 + 8) * 8 >> 8;                /* its length in bits, */
+    blk[63] = (uint8_t)((64 + 8) * 8);          /* after the key's block */
+    midstate(h, ms);
+    sha1_block(h, blk);
+
+    memset(blk, 0, sizeof blk);                 /* the inner digest... */
+    for (uint8_t i = 0; i < 20; i++)
+        blk[i] = h[i / 4] >> (24 - 8 * (i & 3));
+    blk[20] = 0x80;
+    blk[62] = (64 + 20) * 8 >> 8;
+    blk[63] = (uint8_t)((64 + 20) * 8);
+    midstate(h, ms + 20);
+    sha1_block(h, blk);                         /* ...under the outer key */
+
+    for (uint8_t i = 0; i < 20; i++)            /* the HMAC, as bytes */
+        blk[i] = h[i / 4] >> (24 - 8 * (i & 3));
+    uint8_t o = blk[19] & 15;
+    uint32_t v = (uint32_t)(blk[o] & 0x7F) << 24 | (uint32_t)blk[o + 1] << 16
+               | (uint16_t)blk[o + 2] << 8 | blk[o + 3];
+    memset(blk, 0, sizeof blk);
+    memset(h, 0, sizeof h);
+    return v % 1000000;
+}
+
+/* {totp} at *ap (just past its 0x80): its midstates read -- through
+   secret_byte(), so one inside a secret works too -- and the code typed.
+   Returns 1 to stop the macro: no clock, or a table that runs out. */
+static uint8_t totp_type(uint8_t **ap)
+{
+    uint8_t *a = *ap + 1, ms[TOTP_BYTES], stop = 0;
+    uint32_t t, code = 0;
+
+    if (a + TOTP_BYTES > TABLE_TOP) return 1;
+    for (uint8_t i = 0; i < TOTP_BYTES; i++)
+        ms[i] = secret_byte(a++);
+    if (hidClock(&t, 0))
+        code = totp(ms, t / 30);
+    else
+        stop = 1;               /* 000000, and nothing after it */
+    memset(ms, 0, sizeof ms);
+    LED_SET(1);
+    uint8_t d[6];
+    for (uint8_t i = 6; i--; code /= 10)
+        d[i] = code % 10;
+    for (uint8_t i = 0; i < 6; i++)
+        hidKey(0, d[i] ? 0x1D + d[i] : 0x27);
+    *ap = a;
+    return stop;
+}
+
 uint8_t macro_play(uint8_t *a)
 {
     uint8_t  refused = 0;
@@ -1249,6 +1364,10 @@ uint8_t macro_play(uint8_t *a)
             if (c == ESC_MARK) {        /* no argument: where it sits is the
                                            argument */
                 mark = a;
+                continue;
+            }
+            if (c == ESC_IR && a < TABLE_TOP && secret_byte(a) == TOTP_MARK) {
+                if (totp_type(&a)) break;
                 continue;
             }
             if (c == ESC_IR) {          /* a place the remote starts from;

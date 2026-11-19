@@ -87,7 +87,7 @@ def s_tap_and_hold():
         sim.pad(PAD)
         b = sim.power()                 # the app seeds the pad at power-on
         r = ask(b, tc.INFO)
-        check(r[12] == 1 and r[13] == 17, 'the app runs: version %d' % r[13])
+        check(r[12] == 1 and r[13] == 19, 'the app runs: version %d' % r[13])
         check(r[5] | r[6] << 8 == 960, 'EEPROM size: table and settings, 960: %d' % (r[5] | r[6] << 8))
         check(not r[7] & 1, 'the window is shut')
         check(ask(b, tc.READ, 0, 8)[0] == tc.REFUSED, 'READ with the window shut: refused')
@@ -141,7 +141,99 @@ def s_tone():
         sim.stop()
 
 
-SCENARIOS = [s_tap_and_hold, s_tone]
+def totp_midstates(key):
+    """{totp}'s 40 bytes for a key: the HMAC-SHA1 midstates after the ipad
+    and opad blocks, each five little-endian words, h4 first (as
+    ../../tinytotp/mkkey.py and DigiMacro's table.js make them)."""
+    import struct
+
+    def compress(h, block):
+        w = list(struct.unpack('>16I', block))
+        for t in range(16, 80):
+            x = w[t - 3] ^ w[t - 8] ^ w[t - 14] ^ w[t - 16]
+            w.append(((x << 1) | (x >> 31)) & 0xFFFFFFFF)
+        a, b, c, d, e = h
+        rol = lambda x, n: ((x << n) | (x >> (32 - n))) & 0xFFFFFFFF
+        for t in range(80):
+            if t < 20: f, k = (b & c) | (~b & d), 0x5A827999
+            elif t < 40: f, k = b ^ c ^ d, 0x6ED9EBA1
+            elif t < 60: f, k = (b & c) | (b & d) | (c & d), 0x8F1BBCDC
+            else: f, k = b ^ c ^ d, 0xCA62C1D6
+            a, b, c, d, e = (rol(a, 5) + f + e + k + w[t]) & 0xFFFFFFFF, a, rol(b, 30), c, d
+        return [(x + y) & 0xFFFFFFFF for x, y in zip(h, (a, b, c, d, e))]
+
+    iv = [0x67452301, 0xEFCDAB89, 0x98BADCFE, 0x10325476, 0xC3D2E1F0]
+    k = key.ljust(64, b'\0')
+    out = b''
+    for pad in (0x36, 0x5C):
+        h = compress(iv, bytes(x ^ pad for x in k))
+        out += b''.join(struct.pack('<I', x) for x in reversed(h))
+    return list(out)
+
+
+def xtea(v, k):
+    """XTEA, 32 cycles, little-endian words, as app/xtea.S."""
+    import struct
+    v0, v1 = struct.unpack('<2I', v)
+    kk = struct.unpack('<4I', k)
+    m, sm, d = 0xFFFFFFFF, 0, 0x9E3779B9
+    for _ in range(32):
+        v0 = (v0 + ((((v1 << 4) ^ (v1 >> 5)) + v1) ^ (sm + kk[sm & 3]))) & m
+        sm = (sm + d) & m
+        v1 = (v1 + ((((v0 << 4) ^ (v0 >> 5)) + v0) ^ (sm + kk[(sm >> 11) & 3]))) & m
+    return struct.pack('<2I', v0, v1)
+
+
+def clock_set_at_second(b, t, verb=0x6C):
+    """CLOCK (count 4), sent as a second of the computer's begins."""
+    time.sleep(1 - time.time() % 1)
+    return ask(b, verb, 0, 4, t.to_bytes(4, 'little'))
+
+
+def s_totp():
+    rfc = totp_midstates(b'12345678901234567890')    # RFC 6238's SHA-1 key
+    totp = [0x80, 0x7F] + rfc
+    ee = eeprom(entry('.', totp), entry('-', totp + text('x')))
+    sim = AppSim('totp', ee)
+    try:
+        sim.connect()
+        sim.pad(PAD)
+        b = sim.power()
+        time.sleep(1.0)
+        r = ask(b, 0x6C)
+        check(r[0] == 0x6C and r[10] == 0, 'CLOCK read, no gate: not set yet')
+        sim.pad('tap 450')
+        t = typed(b)
+        check(t == '000000', 'no clock: {totp}x types "000000" and stops there ("%s")' % t)
+        check(ask(b, 0x6C, 0, 4, (1111111111).to_bytes(4, 'little'))[0] == tc.REFUSED,
+              'CLOCK set without the hold: refused')
+        sim.pad('hold 4500')
+        time.sleep(5.0)
+        r = clock_set_at_second(b, 1111111111)
+        check(r[0] == 0x6C, 'CLOCK set in the window')
+        r = ask(b, 0x6C)
+        tt = int.from_bytes(r[4:8], 'little')
+        check(r[10] == 1 and 1111111111 <= tt <= 1111111112, 'CLOCK reads it back: %d' % tt)
+        sim.pad('tap 120')
+        t = typed(b)
+        check(t == '050471', 'RFC 6238 at 1111111111: {totp} types "%s" (050471)' % t)
+        # digimacro-host's way: KEYAUTH with the key and the time, no gate
+        key = bytes(range(16))
+        check(ask(b, tc.WRITE, 0x384, 8, xtea(bytes(8), key))[0] == tc.WRITE,
+              "the secrets' check value written (0x384)")
+        r = ask(b, 0x6A, 0, 20, key + (2000000000).to_bytes(4, 'little'))
+        check(r[0] == 0x6A, 'KEYAUTH with the key and the time: taken')
+        tt = int.from_bytes(ask(b, 0x6C)[4:8], 'little')
+        check(2000000000 <= tt <= 2000000001, 'the clock follows it: %d' % tt)
+        time.sleep(1.2)                         # past the wrong-key pause window
+        r = ask(b, 0x6A, 0, 20, bytes(16) + (5).to_bytes(4, 'little'))
+        tt = int.from_bytes(ask(b, 0x6C)[4:8], 'little')
+        check(r[0] == tc.REFUSED and tt >= 2000000000, 'a wrong key: refused, the time not taken')
+    finally:
+        sim.stop()
+
+
+SCENARIOS = [s_tap_and_hold, s_tone, s_totp]
 
 
 def main():

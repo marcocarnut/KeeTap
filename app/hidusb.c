@@ -32,10 +32,23 @@ static volatile uint16_t ms;    /* sixteen bits: all anything here compares,
                                    and half the interrupt of thirty-two */
 static uint8_t tenth;
 
+/* The clock, for {totp}: seconds since 1970 and milliseconds into the
+   second, as DigiMacro 19 keeps it -- set by the page (CLOCK, behind the
+   hold and the password) or by digimacro-host (KEYAUTH with the time), and
+   lost at a replug. Counted off the Beetle's crystal, so it keeps going
+   while the computer sleeps. */
+static volatile uint32_t clk_s;
+static volatile uint16_t clk_ms;
+static uint8_t clk_ok;          /* it has been set since power-on */
+
 /* It also counts the core's update window, in tenths (layout.h). */
 ISR(TIMER1_COMPA_vect)
 {
     ms++;
+    if (++clk_ms == 1000) {
+        clk_ms = 0;
+        clk_s++;
+    }
     if (++tenth == 100) {
         tenth = 0;
         uint8_t w = DM_WINDOW + 1;
@@ -53,6 +66,28 @@ uint16_t millis(void)
 }
 
 static inline uint16_t ticks(void) { return (uint16_t)millis(); }
+
+/* That second taken as beginning now: the senders wait for a second to
+   begin before sending. */
+void hidClockSet(uint32_t t)
+{
+    uint8_t sreg = SREG;
+    cli();
+    clk_s = t;
+    clk_ms = 0;
+    SREG = sreg;
+    clk_ok = 1;
+}
+
+uint8_t hidClock(uint32_t *t, uint16_t *m)
+{
+    uint8_t sreg = SREG;
+    cli();
+    *t = clk_s;
+    if (m) *m = clk_ms;
+    SREG = sreg;
+    return clk_ok;
+}
 
 /* ===================================================================== */
 /* The window                                                            */
@@ -295,6 +330,19 @@ uint8_t app_request(uint8_t *v)
         return 1;
 
 
+    case DM_FUNC_CLOCK:
+        if (n == 0) {           /* reading it: no gate */
+            uint32_t t;
+            uint16_t m;
+            uint8_t ok = hidClock(&t, &m);
+            for (uint8_t i = 0; i < 4; i++) d[i] = t >> (8 * i);
+            d[4] = m;
+            d[5] = m >> 8;
+            d[6] = ok;
+            return 1;
+        }
+        break;                  /* setting it: both gates, below */
+
     case DM_FUNC_UPDATE:
     case DM_FUNC_RESTART:
     case DM_FUNC_READ:
@@ -330,6 +378,11 @@ uint8_t app_request(uint8_t *v)
         /* Somebody at the board, with the password: the core may take
            pages for the next six seconds. */
         DM_WINDOW = 0;
+        break;
+
+    case DM_FUNC_CLOCK:
+        if (n != 4) goto refuse;
+        hidClockSet(d[0] | (uint32_t)d[1] << 8 | (uint32_t)d[2] << 16 | (uint32_t)d[3] << 24);
         break;
 
     case DM_FUNC_RESTART:
