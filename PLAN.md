@@ -35,6 +35,7 @@ Sibling projects referenced: `../microecc`, `../DigiMacro`, `../EPDPages`, `../D
 | D17 | One page for both boards: DigiMacro's page, branch `tapkey` in ../DigiMacro (board profiles from INFO, `{tone}`, TapKey app updates, board-bound backups). | Reuse the page; DigiMacro boards keep every old behaviour. |
 | D18 | The core stays as it is; the watchdog is sampled for entropy only at power-on, in `app_setup()`. Bandgap credited 1/4 bit/sample (assessed 0.79); differential channels never credited. | Sampling and supervising cannot share one watchdog without losing the reset when interrupts are off; a seeded, ratcheted pool needs no continuous watchdog. |
 | D19 | Signer protocol over the vendor report, verbs 0x50–0x56: SIGNER (state), SHARE (32 B, no gate), PUBKEY, KEYGEN (both gates + share), SIGN (slot, id, 32-byte digest; no gate: the tap is the gate), RESULT, CANCEL. Slot i holds d XOR an Ascon keystream keyed by (share, slot, a counter bumped per keygen); `TK_OWN` holds an 8-byte share check and the counters. The first share binds a board with no key; then a wrong one is refused. A request beeps (again every 4 s), waits 30 s for `{sign N}` (`0x81 EF N+1`) or `{refuse}` (`0x81 EE`); statuses are the garmin agent's. | The host hashes (no SHA-256 on the board, which can't show what it signs anyway). Ascon is already on board for the pool. One request at a time keeps RAM and reasoning small. |
+| D20 | The garmin daemon drives TapKey as a second signing backend (garmin-c2's `tapkey.py`): routed by key blob, never blocking its GLib loop, one share per board at `~/.config/tapkey/<serial>.share`, slot names from its config, a desktop notification while the board waits. **TapKey taps never approve upstream (gnome-keyring) keys**, and there's no per-request MAC. | TapKey can't show what is being approved; the watch can. A MAC buys nothing against a same-uid process, which can read the share file; context (the notification) is the answer to a confused tap. |
 
 ---
 
@@ -151,6 +152,6 @@ Start from `../EPDPages/boot` + `src/usbdev.c` (1.8 KB, polled USB, crash-safe t
 
 - Q1 (?) Exact lock-bit value (M7).
 - Q2 EEPROM map: layout B (D14).
-- Q3 (?) Lightweight HMAC binding between daemon and device (against another local process racing a request)? (M5/M6)
+- Q3 No MAC binding (D20): a same-uid process can read the share; hidraw permissions keep other users out.
 - Q4 Series resistor on the piezo's inner terminal: none fitted (no small one at hand); the disc is taped firmly to the chip, which also helps it sound.
 - Q5 (?) Should the core also erase the secrets' check value (8 bytes) on an app update, so new firmware cannot pass PROVE and get the host's K? Protects every {secret}; costs re-registering the host key after each update. The user is thinking it over.
