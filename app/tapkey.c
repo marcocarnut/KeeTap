@@ -272,9 +272,17 @@ static inline uint16_t ticks(void) { return (uint16_t)millis(); }
  *                                   Neither byte may be zero. The walk
  *                                   (find_header) steps over the n pairs
  *                                   whole, so they may hold any value.
- *      0x81 EF, 0x81 EE             set aside for {sign} and {refuse}
+ *      0x81 EF s                    {sign N}: approve the signing request
+ *                                   waiting for slot N, s = N + 1; the walk
+ *                                   steps over s
+ *      0x81 EE                      {refuse}: turn down the one waiting
+ *
+ * Neither does anything with no request waiting (signer.c), and the macro
+ * goes on either way, so it may type or play a {tone} to say so.
  */
 #define JUMP_TONE       0xF0
+#define JUMP_SIGN       0xEF
+#define JUMP_REFUSE     0xEE
 
 /* {totp}, as DigiMacro 19 has it (its README, "The escapes"):
  *
@@ -937,6 +945,26 @@ static void beep_poll(void)
         beep_off();
 }
 
+/* A signing request waiting (signer.c): a chirp when it comes, and again
+   every few seconds -- but not while a code is being tapped, since a beep
+   starts the pad's readings over. */
+#define REQUEST_CHIRP_MS    4000
+static void request_poll(void)
+{
+    static uint8_t  was;
+    static uint16_t last;
+    uint8_t now = signer_pending();
+
+    if (now && !(FLAGS & FLAG_CODE_OPEN) && !in_down
+        && (!was || (uint16_t)(ticks() - last) >= REQUEST_CHIRP_MS)) {
+        beep(BEEP_HZ, 60);
+        last = ticks();
+    }
+    if (!now || !was)
+        last = ticks();
+    was = now;
+}
+
 #ifdef RNG_PROBE
 /* ==================================================================== */
 /* Raw entropy, for measuring it (make RNG_PROBE=1: never for real use)  */
@@ -1167,6 +1195,9 @@ uint8_t *find_header(uint8_t want)
             } else if (c == ESC_JUMP && a + 1 < TABLE_TOP
                        && eeprom_read_byte(a) == JUMP_TONE) {
                 a += 2 + 2 * eeprom_read_byte(a + 1);   /* {tone}: its notes */
+            } else if (c == ESC_JUMP && a + 1 < TABLE_TOP
+                       && eeprom_read_byte(a) == JUMP_SIGN) {
+                a += 2;         /* {sign N}: and its slot */
             } else if (IS_ESC(c) && c != ESC_MARK) {
                 a++;            /* its argument, which may be anything */
             }
@@ -1449,6 +1480,11 @@ uint8_t macro_play(uint8_t *a)
                 }
             } else if (c == ESC_JUMP && arg == JUMP_TONE) {
                 if (tone_play(&a)) break;
+            } else if (c == ESC_JUMP && arg == JUMP_SIGN) {
+                if (a >= TABLE_TOP) break;
+                signer_approve(secret_byte(a++) - 1);
+            } else if (c == ESC_JUMP && arg == JUMP_REFUSE) {
+                signer_refuse();
             } else if (c == ESC_JUMP && arg == JUMP_CLEAR) {
                 lock_clear();           /* the owner's own way round the lockout */
             } else if (c == ESC_JUMP && arg == JUMP_ALONE) {
@@ -1732,9 +1768,7 @@ void app_setup(void)
 #endif
     rng_begin();                /* before hidBegin() turns interrupts on: it
                                    borrows the watchdog for two seconds */
-#ifdef SIGNER_LAB
     signer_begin();
-#endif
     hidBegin();
 #if HAVE_IR
     ir_begin();
@@ -1756,9 +1790,12 @@ void app_loop(void)
     update_led();
     beep_poll();
     rng_poll();
-#ifdef SIGNER_LAB
-    signer_poll();
-#endif
+    /* The comb's column (~13 ms) would stretch the pad's window of ten
+       readings across the gap between two taps (a ".." read as a "-"): it
+       waits while a code is being tapped. */
+    if (!in_down && !(FLAGS & FLAG_CODE_OPEN))
+        signer_poll();
+    request_poll();
 #if HAVE_IR
     if (FLAGS & FLAG_IR) ir_poll();
 #endif

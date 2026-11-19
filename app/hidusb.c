@@ -16,11 +16,8 @@
 #include "hidusb.h"
 #include "keymap_us.h"
 
-#ifdef SIGNER_LAB
 #include "rng.h"
 #include "signer.h"
-static uint8_t lab_sig[64];
-#endif
 #ifdef RNG_PROBE
 void rngProbe(uint8_t *v);     /* tapkey.c */
 void rngProbeSamples(uint8_t *v);   /* rng.c */
@@ -443,35 +440,52 @@ uint8_t app_request(uint8_t *v)
             memset(v + 5, 0, 16);
         return 1;
 #endif
-#ifdef SIGNER_LAB
-    /* The signer's lab verbs (make SIGNER_LAB=1): they sign whatever they
-       are given, with nobody at the board. Never in a release. */
-    case 0x70:                  /* a new key, made in the loop */
-        signer_keygen();
+    /* The signer (signer.c). None of these needs a gate: SHARE is the
+       agent's, and a wrong one is refused; a request does nothing until
+       somebody taps {sign N}. KEYGEN, which replaces a key, needs both. */
+    case TK_FUNC_SIGNER:        /* [4] slots stored, [5] unlocked, [6] share
+                                   given, [7] tuples, [8] pool, [9] request
+                                   waiting, [10..11] the last comb job, ms */
+        d[0] = signer_stored();
+        d[1] = signer_ready();
+        d[2] = signer_has_share();
+        d[3] = signer_tuples();
+        d[4] = rng_status();
+        d[5] = signer_pending();
+        d[6] = (uint8_t)signer_last_ms();
+        d[7] = signer_last_ms() >> 8;
         return 1;
-    case 0x71:                  /* [4] tuples, [5] key, [6] pool, [7..8] ms */
-        v[4] = signer_tuples();
-        v[5] = signer_has_key();
-        v[6] = rng_status();
-        v[7] = (uint8_t)signer_last_ms();
-        v[8] = signer_last_ms() >> 8;
-        return 1;
-    case 0x72: {                /* [1] 0/1: x or y */
+    case TK_FUNC_SHARE:         /* count 32 */
+        if (n != 32 || !signer_share(d)) goto refuse;
+        goto done;
+    case TK_FUNC_PUBKEY: {      /* [1] slot, [2] 0/1: x or y */
         uint8_t pub[64];
-        v[3] = signer_public(pub) ? 32 : 0;
-        memcpy(d, pub + (v[1] ? 32 : 0), 32);
+        v[3] = signer_public(v[1], pub) ? 32 : 0;
+        memcpy(d, pub + (v[2] ? 32 : 0), 32);
         memset(pub, 0, sizeof pub);
         return 1;
     }
-    case 0x73:                  /* count 32, the digest -> r; s kept for 0x74 */
-        if (n != 32 || !signer_sign(d, lab_sig))
-            goto refuseKept;
-        memcpy(d, lab_sig, 32);
+    case TK_FUNC_SIGN:          /* [1] slot, [2] id, count 32: the digest ->
+                                   [4] SIGNER_PENDING, or why not */
+        if (n != 32) goto refuse;
+        d[0] = signer_request(v[1], v[2], d);
+        memset(d + 1, 0, 31);
         return 1;
-    case 0x74:
-        memcpy(d, lab_sig + 32, 32);
+    case TK_FUNC_RESULT: {      /* [2] id, [1] 0/1: r or s -> [1] the
+                                   state, [3] 32 and the half when OK */
+        uint8_t sig[64], half = v[1];
+        v[1] = signer_result(v[2], sig);
+        v[3] = v[1] == SIGNER_OK ? 32 : 0;
+        if (v[3]) memcpy(d, sig + (half ? 32 : 0), 32);
+        memset(sig, 0, sizeof sig);
         return 1;
-#endif
+    }
+    case TK_FUNC_CANCEL:        /* [2] id */
+        signer_cancel(v[2]);
+        return 1;
+    case TK_FUNC_KEYGEN:        /* [1] slot: both gates, below */
+        break;
+
 #ifdef PAD_PROBE
     case 0x7E:
         /* A build for tuning the pad only (make PAD_PROBE=1): its live
@@ -499,6 +513,12 @@ uint8_t app_request(uint8_t *v)
         /* Somebody at the board, with the password: the core may take
            pages for the next six seconds. */
         DM_WINDOW = 0;
+        break;
+
+    case TK_FUNC_KEYGEN:
+        /* Somebody at the board, with the password, and the agent's share
+           given: the old key in the slot is gone, the new one comes. */
+        if (!signer_keygen(v[1])) goto refuse;
         break;
 
     case DM_FUNC_CLOCK:

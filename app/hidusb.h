@@ -36,6 +36,15 @@
                                        [8..9] ms, [10] set -- no gate; count
                                        4: set it from [4..7], both gates */
 
+/* TapKey's signer (signer.c); 0x50.. is free in DigiMacro's numbering */
+#define TK_FUNC_SIGNER      0x50    /* where it stands */
+#define TK_FUNC_SHARE       0x51    /* count 32: the agent's share */
+#define TK_FUNC_PUBKEY      0x52    /* [1] slot, [2] half -> 32 bytes */
+#define TK_FUNC_KEYGEN      0x53    /* [1] slot: a new key (both gates) */
+#define TK_FUNC_SIGN        0x54    /* [1] slot, [2] id, count 32: digest */
+#define TK_FUNC_RESULT      0x55    /* [2] id, [1] half -> [1] state */
+#define TK_FUNC_CANCEL      0x56    /* [2] id */
+
 #define DM_INFO_EESIZE      5       /* [5..6] EEPROM size */
 #define DM_INFO_STATE       7       /* [7] the state byte */
 

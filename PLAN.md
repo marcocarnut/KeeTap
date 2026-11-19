@@ -34,6 +34,7 @@ Sibling projects referenced: `../microecc`, `../DigiMacro`, `../EPDPages`, `../D
 | D16 | Signing keys live in the key area's slots, never in the table; `{sign N}` names a slot. Precomputed tuples (k, k⁻¹, r) are key-independent; r·d is computed at sign time (~1 ms). | A key in the table would be readable over USB (behind a hold) and decryptable with the host's K: no stronger than a DigiMacro secret. |
 | D17 | One page for both boards: DigiMacro's page, branch `tapkey` in ../DigiMacro (board profiles from INFO, `{tone}`, TapKey app updates, board-bound backups). | Reuse the page; DigiMacro boards keep every old behaviour. |
 | D18 | The core stays as it is; the watchdog is sampled for entropy only at power-on, in `app_setup()`. Bandgap credited 1/4 bit/sample (assessed 0.79); differential channels never credited. | Sampling and supervising cannot share one watchdog without losing the reset when interrupts are off; a seeded, ratcheted pool needs no continuous watchdog. |
+| D19 | Signer protocol over the vendor report, verbs 0x50–0x56: SIGNER (state), SHARE (32 B, no gate), PUBKEY, KEYGEN (both gates + share), SIGN (slot, id, 32-byte digest; no gate: the tap is the gate), RESULT, CANCEL. Slot i holds d XOR an Ascon keystream keyed by (share, slot, a counter bumped per keygen); `TK_OWN` holds an 8-byte share check and the counters. The first share binds a board with no key; then a wrong one is refused. A request beeps (again every 4 s), waits 30 s for `{sign N}` (`0x81 EF N+1`) or `{refuse}` (`0x81 EE`); statuses are the garmin agent's. | The host hashes (no SHA-256 on the board, which can't show what it signs anyway). Ascon is already on board for the pool. One request at a time keeps RAM and reasoning small. |
 
 ---
 
@@ -93,24 +94,26 @@ Start from `../EPDPages/boot` + `src/usbdev.c` (1.8 KB, polled USB, crash-safe t
 - [ ] Apply to pid.codes for PIDs (DigiMacro ATtiny85 and Beetle); page accepts old and new IDs
 - [ ] App update flow for 128-byte pages and the Beetle's layout
 
-## M4 — RNG  `[~]`
+## M4 — RNG  `[x]`
 
 - [x] Measured (2026-11-19, `make RNG_PROBE=1` + `tools/rawcap.py`, SP 800-90B `ea_non_iid` from ../DigisparkRNG): bandgap vs AVcc (MUX 0x1E) **0.79** bits/sample; temperature sensor 0.37; differential 0x0F 2.79 and 0x3C 1.82, but those ride on unconnected pins (environment-dependent: never credited). Floating single-ended inputs swing with settling transients.
 - [x] The watchdog cannot be sampled continuously: the core's `corePoll()` `wdr` keeps restarting it. Sampled at power-on instead, borrowed in `app_setup()` (core unchanged, D18).
 - [x] `app/rng.c`: Ascon sponge (ascon-c avr_lowsize, CC0), self-test; bandgap batches of 16 (after a discard) from the loop, credited 1/4 bit, health tests RCT 52 / APT 374 (H = 0.79, α = 2⁻⁴⁰); boot watchdog seed of 128 intervals credited 1/2 bit only if all pass (RCT 81 / APT 432 for H = 0.5), bounded wait; 512 credited bits to seed; squeeze on demand, ratchet after every request; fail closed.
 - [x] Sim tests (`test/test_rng.py`): noiseless ADC → bandgap health failure → no output; with `RNG_SIM_NOISE` → seeded, 50 distinct outputs, ~50 % ones. (The sim's watchdog is patterned yet passes health tests: they catch dead sources, not weak ones.)
-- [ ] Re-measure in place on the board: the pool's own bandgap samples (0x7A) → `ea_non_iid`; set the final credit from that
-- [ ] Measure the boot watchdog intervals (0x79, 128 per power cycle, appended over many boots) → credit
-- [ ] Hedged nonces (with M5): k = XOF(domain ‖ key ‖ pool output ‖ counter), reduced mod n
+- [x] Re-measured in place on the board (app 20, 1M of the pool's own bandgap samples as absorbed): **1.36** bits/sample. Credit stays 1/4.
+- [x] Boot watchdog intervals over 10 power-ons (1,280, too few for a firm figure): **3.19** bits/interval. Credit stays 1/2.
+- [ ] Hedged nonces: as built (M5), k comes from the pool alone, since the tuples are computed before any key or message is known (D16). Hedging with the key would tie tuples to a slot; to decide.
 
-## M5 — Signer, device side  `[ ]`
+## M5 — Signer, device side  `[~]`
 
-- [ ] SHA-256 for AVR (`../microsha256`): small, KAT-tested; ideally hashing data as it streams in
-- [ ] Key: generated on device (M4), stored wrapped with the agent's share (D9); public key export
-- [ ] Precompute: resumable comb (D11), tuples (k⁻¹, r, r·d) in RAM (D10); wipe each after use; `corePoll` during on-demand compute
-- [ ] Sign: s = k⁻¹(e + r·d) mod n, check r, s ≠ 0; `{sign}` / `{refuse}` act on the pending request, otherwise do nothing
-- [ ] Protocol over the HID vendor report (garmin message set: HELLO, SIGN_REQ, SIGN_RESP, CANCEL, AUTHZ_REQ, SHARE), with framing for messages larger than one report
-- [ ] Beep on a pending request; timeout → TIMEOUT
+- [x] ~~SHA-256 on the board~~: the host hashes, the board signs the 32-byte digest (D19)
+- [x] Key: generated on device from the pool (M4), stored wrapped with the agent's share (D9, D19); public key export
+- [x] Precompute: the comb in steps (`uECC_comb_start/step/finish` in ../microecc), a column per `app_loop` pass (D11); tuples (1/k, r) in RAM, four ahead (D10, D16); each wiped after use. The comb waits while a code is being tapped (its 13 ms steps stretched the pad's filter: `..` read as `-`)
+- [x] Sign: s = k⁻¹(e + r·d) mod n, r, s ≠ 0; `{sign N}` / `{refuse}` act on the request waiting, otherwise do nothing
+- [x] Protocol over the HID vendor report (D19); beep on a request, every 4 s while it waits; 30 s → TIMEOUT
+- [x] Simulator: `test/test_signer.py` (share binding, keygen gates, sign/refuse/wrong slot/cancel/timeout, replug and unlock, OpenSSL verifies); kernel-attached via usbip, `ssh-keygen -Y verify` accepts its SSHSIG signatures (`tools/tksign.py`)
+- [ ] On the Beetle
+- [ ] The page: `{sign N}`/`{refuse}` in the table editor, for TapKey boards only (D7)
 
 ## M6 — Signer, daemon side (`../garmin`)  `[ ]`
 

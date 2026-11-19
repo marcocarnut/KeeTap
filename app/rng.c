@@ -11,14 +11,15 @@
  *                 (MUX 0x1E): SP 800-90B non-IID 0.79 bits per sample (low
  *                 byte), credited 1/4. Sampled in batches from the loop,
  *                 between the pad's readings, each batch after one discarded
- *                 conversion, as it was measured.
+ *                 conversion. Measured again in place (app 20, RNG_PROBE,
+ *                 the pool's own samples as absorbed, 1M): 1.36 bits.
  *   the watchdog  its 128 kHz RC oscillator against the resonator, as
  *                 DigisparkRNG uses it: the cycles between two of its 16 ms
  *                 ticks. Only at power-on, from app_setup() -- after that
- *                 the core's supervision keeps restarting it. Not yet
- *                 measured here (it would take a power cycle per few hundred
- *                 samples): credited 1/2 per interval, and its health tests
- *                 cut off for 0.5 bits.
+ *                 the core's supervision keeps restarting it. Measured over
+ *                 10 power-ons (1,280 intervals, too few for a firm figure):
+ *                 3.19 bits per interval. Credited 1/2, its health tests cut
+ *                 off for 0.5 bits.
  *
  * Credits are counted in quarter bits. 512 credited bits seed the pool;
  * after that the sponge squeezes on demand, ratcheted after every request
