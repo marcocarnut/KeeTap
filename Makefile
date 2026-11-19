@@ -1,9 +1,9 @@
-# TapKey: build the core and the test app, and put them on a Beetle by ISP.
+# TapKey: build the core and the app, and put them on a Beetle by ISP.
 #
-#   make                 the core (core/) and the test apps (test/)
+#   make                 the core (core/), the app (app/), the test apps (test/)
 #   make test            the core's simulator tests
 #   make isp-info        ISP: read the signature, fuses and lock bits
-#   make flash           ISP: erase the chip, write core + test app, verify
+#   make flash           ISP: erase the chip, write core + app, verify
 #   tools/tk.py info     talk to the board over /dev/hidraw afterwards
 #   make fuses           ISP: write the fuses TapKey expects (normally not
 #                        needed: they are the Beetle's own)
@@ -20,11 +20,12 @@ HFUSE    = 0xD8
 EFUSE    = 0xCB
 
 CORE     = core/tapkey-core.hex
-APP      = test/testapp1.hex
+APP      = app/tapkey.hex
 FULL     = tapkey-full.hex
 
 all:
 	$(MAKE) -C core
+	$(MAKE) -C app
 	$(MAKE) -C test
 
 test: all

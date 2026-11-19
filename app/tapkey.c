@@ -236,8 +236,8 @@ static inline uint16_t ticks(void) { return (uint16_t)millis(); }
  */
 
 #define TABLE_BASE      ((uint8_t *)0x000)
-#define TABLE_TOP       ((uint8_t *)0x1E0)  /* one past the last table byte:
-                                               480, leaving 32 above it */
+#define TABLE_TOP       ((uint8_t *)TK_TABLE_TOP)   /* one past the last
+                                               table byte: 896 on TapKey */
 #define MACRO_MAX_SYM   5
 
 #define HDR_END(h)      (((h) & 0x07) >= MACRO_MAX_SYM)
@@ -287,6 +287,10 @@ static inline uint16_t ticks(void) { return (uint16_t)millis(); }
 
 /* The last 32 bytes, kept out of the table's reach. All of them are spoken
  * for; anything more will have to come out of the table.
+ *
+ * On TapKey they are at TK_SETTINGS (0x380, core/layout.h), each at the same
+ * offset from there as DigiMacro's from 0x1E0, which the addresses below
+ * are given as:
  *
  *   0x1E0   the board's serial number, four random bytes made once
  *           (DM_SERIAL_ADDR -- the core reads it as the serial number,
@@ -401,12 +405,12 @@ void blink(uint8_t n, uint16_t ms)    /* n, never zero, times */
  * on it is the one lock that can shut the owner out too. Its defence is its
  * own length.
  */
-#define LOCK_SOFT       ((uint8_t *)0x1EC)  /* wrong codes before a soft lock */
-#define LOCK_HARD       ((uint8_t *)0x1ED)  /* soft locks, then hard */
-#define LOCK_WAIT       ((uint8_t *)0x1EE)  /* a soft lock, in tens of seconds */
-#define LOCK_MISSES     ((uint8_t *)0x1EF)  /* the counters, stored inverted */
-#define LOCK_SOFTS      ((uint8_t *)0x1F0)
-#define LOCK_CLEARED    ((uint8_t *)0x1F1)
+#define LOCK_SOFT       ((uint8_t *)(TK_SETTINGS + 0x0C))  /* wrong codes before a soft lock */
+#define LOCK_HARD       ((uint8_t *)(TK_SETTINGS + 0x0D))  /* soft locks, then hard */
+#define LOCK_WAIT       ((uint8_t *)(TK_SETTINGS + 0x0E))  /* a soft lock, in tens of seconds */
+#define LOCK_MISSES     ((uint8_t *)(TK_SETTINGS + 0x0F))  /* the counters, stored inverted */
+#define LOCK_SOFTS      ((uint8_t *)(TK_SETTINGS + 0x10))
+#define LOCK_CLEARED    ((uint8_t *)(TK_SETTINGS + 0x11))
 
 #define LOCK_WAIT_MAX   240                 /* forty minutes */
 #define LOCK_WAIT_DEF   6                   /* a minute, for anything else */
@@ -576,7 +580,7 @@ void hidPassChanged(void)
  * -- a guarded macro never typed by firmware that cannot check it.
  */
 #define CHECK_AT        ((uint8_t *)DM_CHECK_ADDR)
-#define KEY_WAIT        ((uint8_t *)0x1F2)
+#define KEY_WAIT        ((uint8_t *)(TK_SETTINGS + 0x12))
 
 static struct {
     uint8_t key[DM_KEY_LEN];
@@ -692,7 +696,7 @@ static void clocks_poll(void)
  * keyboard to type into -- see AUTO_SETTLE_MS above. A macro that needs the
  * host settled further starts with its own pause.
  */
-#define AUTO_ADDR       ((uint8_t *)0x1F3)
+#define AUTO_ADDR       ((uint8_t *)(TK_SETTINGS + 0x13))
 
 /* ==================================================================== */
 /* Capacitive touch                                                     */

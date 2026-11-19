@@ -88,7 +88,7 @@ def s_tap_and_hold():
         b = sim.power()                 # the app seeds the pad at power-on
         r = ask(b, tc.INFO)
         check(r[12] == 1 and r[13] == 17, 'the app runs: version %d' % r[13])
-        check(r[5] | r[6] << 8 == 512, "EEPROM size as DigiMacro's map: %d" % (r[5] | r[6] << 8))
+        check(r[5] | r[6] << 8 == 960, 'EEPROM size: table and settings, 960: %d' % (r[5] | r[6] << 8))
         check(not r[7] & 1, 'the window is shut')
         check(ask(b, tc.READ, 0, 8)[0] == tc.REFUSED, 'READ with the window shut: refused')
         time.sleep(1.0)                 # the pad's average settles
@@ -111,12 +111,12 @@ def s_tap_and_hold():
         check(r[0] == tc.READ and r[4:12] == ee[:8], 'READ in the window: the table')
         r = ask(b, tc.READ, 0x3C0, 8)
         check(r[0] == tc.READ and r[4:12] == b'\xff' * 8,
-              'READ above 512 (the key slot): 0xFF, not the key (%s)' % r[4:12])
+              'READ of the key area (0x3C0): 0xFF, not the key (%s)' % r[4:12])
         ask(b, tc.WRITE, 0x3C0, 4, b'\x11\x22\x33\x44')
     finally:
         sim.stop()
     k = open(os.path.join(sim.dir, 'eeprom.bin'), 'rb').read()[0x3C0:0x3C8]
-    check(k == b'KEYBYTES', 'WRITE above 512: the key slot untouched (%s)' % k)
+    check(k == b'KEYBYTES', 'WRITE to the key area: untouched (%s)' % k)
 
 
 def s_tone():

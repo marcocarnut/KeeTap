@@ -42,7 +42,7 @@
 /* 0x20 and 0x40 were v2's host trust and host key */
 #define DM_ST_KEY           0x80    /* the secrets' key is held */
 
-#define DM_CHECK_ADDR       0x1E4   /* the secrets' check value, 8 bytes */
+#define DM_CHECK_ADDR       (TK_SETTINGS + 0x04)    /* the secrets' check value, 8 bytes */
 #define DM_KEY_LEN          16
 
 #ifdef __cplusplus

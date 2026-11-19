@@ -86,16 +86,26 @@
  * that it ends below this. */
 #define APP_RAM         0x0200
 
-/* ---- EEPROM ---------------------------------------------------------
+/* ---- EEPROM (1 KB) --------------------------------------------------
  *
- * The lower 512 bytes are DigiMacro's map, unchanged, so the page reads
- * and writes them as on an ATtiny85 (password at DM_PASS_ADDR: core.h).
- * The upper half is TapKey's own. The core knows one thing of it: the key
- * slot, which it erases before it takes the first page of any update --
- * new firmware gets the share the key is wrapped with, so it must not
- * find the key there. */
+ *   0x000..0x37F   the macro table, 896 bytes (DigiMacro's 480, nearly
+ *                  doubled)
+ *   0x380..0x39F   DigiMacro's 32 bytes of settings, each at its offset
+ *                  from DigiMacro's 0x1E0 (TK_SETTINGS), password included
+ *                  (DM_PASS_ADDR: core.h)
+ *   0x3A0..0x3BF   TapKey's own settings
+ *   0x3C0..0x3FF   the key area: two slots of 32 bytes for the signer's
+ *                  keys, wrapped. No USB verb reads or writes it (the app's
+ *                  READ and WRITE stop below it), and the core erases it
+ *                  before it takes the first page of any update -- new
+ *                  firmware gets the share the keys are wrapped with, so it
+ *                  must not find them there. */
+#define TK_TABLE_TOP    0x380
+#define TK_SETTINGS     0x380           /* DigiMacro's 0x1E0 */
+#define TK_OWN          0x3A0
 #define TK_KEY_ADDR     0x3C0
 #define TK_KEY_LEN      64
+#define TK_KEY_SLOTS    2
 
 /* ---- the update window ----------------------------------------------
  *

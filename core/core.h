@@ -29,9 +29,9 @@
                                        DigiMacro's ATtiny85 cores */
 
 /* The password: twelve bytes, zero-padded, the first 0xFF for none -- at
-   DigiMacro's address, so the page finds it where it always has. The core
-   checks it; the app sets it. */
-#define DM_PASS_ADDR        0x1F4
+   DigiMacro's offset in its settings (0x1F4 there), which on TapKey are at
+   TK_SETTINGS (layout.h). The core checks it; the app sets it. */
+#define DM_PASS_ADDR        (TK_SETTINGS + 0x14)
 #define DM_PASS_LEN         12
 
 /* INFO's state byte [7]: the core's two bits. The app adds the rest. */

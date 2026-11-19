@@ -244,12 +244,10 @@ void hidTypeChar(char c, uint8_t mod)
 /* ===================================================================== */
 
 /* Whether an address is in the part of the EEPROM READ and WRITE reach:
-   DigiMacro's 512 bytes, as on an ATtiny85, so the page finds its table and
-   settings where it always has. The upper half is TapKey's (the signer's
-   key among it), and only its own verbs reach it. It ends where a 256
-   does, so the high byte alone says. */
-#define DM_EE_SIZE      512
-#define IN_EEPROM(a)    ((uint8_t)((a) >> 8) < (DM_EE_SIZE >> 8))
+   the table and the settings, up to the key area (layout.h), which only
+   the signer's own code ever touches. INFO says it as the EEPROM's size. */
+#define DM_EE_SIZE      TK_KEY_ADDR
+#define IN_EEPROM(a)    ((uint16_t)(a) < DM_EE_SIZE)
 
 #if DM_ST_OPEN != 1
 #error "INFO takes hidAllowed()'s 0 or 1 as DM_ST_OPEN"
