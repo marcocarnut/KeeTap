@@ -87,7 +87,10 @@ def s_tap_and_hold():
         sim.pad(PAD)
         b = sim.power()                 # the app seeds the pad at power-on
         r = ask(b, tc.INFO)
-        check(r[12] == 1 and r[13] == 21, 'the app runs: version %d' % r[13])
+        check(r[12] == 1 and r[13] == 22, 'the app runs: version %d' % r[13])
+        ser = b.string(3)
+        spelled = ''.join('%X%X' % (c & 15, c >> 4) for c in r[21:31])
+        check(ser == spelled, 'INFO\'s serial bytes spell the USB serial: %s, %s' % (spelled, ser))
         check(r[5] | r[6] << 8 == 960, 'EEPROM size: table and settings, 960: %d' % (r[5] | r[6] << 8))
         check(not r[7] & 1, 'the window is shut')
         check(ask(b, tc.READ, 0, 8)[0] == tc.REFUSED, 'READ with the window shut: refused')

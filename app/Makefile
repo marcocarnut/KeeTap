@@ -12,7 +12,7 @@
 CC      = avr-gcc
 MCU     = atmega32u4
 F_CPU   = 16000000
-APP_VER = 21
+APP_VER = 22
 CFLAGS  = -mmcu=$(MCU) -DF_CPU=$(F_CPU)UL -Os -std=gnu99 -Wall -Wextra \
           -Wno-unused-parameter -ffunction-sections -fdata-sections \
           -mcall-prologues -I../core -I. -DAPP_VER=$(APP_VER) \

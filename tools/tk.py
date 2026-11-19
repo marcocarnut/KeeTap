@@ -61,6 +61,8 @@ def info(fd):
     print('state: %s; app version %d' % (STATES.get(r[12], hex(r[12])), r[13]))
     print('app area 0x%04X..0x%04X, pages of %d' % (r[15] | r[16] << 8, r[17] | r[18] << 8, r[19]))
     print('fuses low high ext lock: %s' % fuses)
+    if r[20] == 1 and r[13] >= 22 and r[12] & 1:    # app 22 says the chip's serial
+        print('serial: %s' % ''.join('%X%X' % (c & 15, c >> 4) for c in r[21:31]))
     print('password: %s' % ('none' if not r[7] & 2 else 'set, ' + ('unlocked' if r[7] & 4 else 'locked')))
     print('app bytes [5..6]: %02x %02x' % (r[5], r[6]))
 

@@ -9,6 +9,7 @@
 #include <stdint.h>
 #include <string.h>
 #include <avr/io.h>
+#include <avr/boot.h>
 #include <avr/interrupt.h>
 #include <avr/eeprom.h>
 
@@ -409,6 +410,8 @@ uint8_t app_request(uint8_t *v)
         v[DM_INFO_STATE] |= hidAllowed()     /* 0 or 1: DM_ST_OPEN */
                           | hidLockState()
                           | hidKeyState();
+        for (uint8_t i = 0; i < TK_SERIAL_LEN; i++)  /* the USB serial's bytes */
+            v[TK_INFO_SERIAL + i] = boot_signature_byte_get(0x0E + i);
         return 1;
 
     case DM_FUNC_KEYAUTH:

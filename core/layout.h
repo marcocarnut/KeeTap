@@ -144,6 +144,12 @@
 #define DM_INFO_PAGE    19      /* [19] PAGE */
 #define DM_INFO_BOARD   20      /* [20] the board: TK_BOARD_*; 0 on a
                                    DigiMacro, whose INFO ends at [19] */
+#define TK_INFO_SERIAL  21      /* [21..30] the chip's serial, from app 22:
+                                   signature row 0x0E..0x17 as read, each
+                                   byte spelled low digit first in the USB
+                                   serial (core/usb.c). The app fills it in:
+                                   WebHID shows no USB serial */
+#define TK_SERIAL_LEN   10
 
 #define TK_BOARD_BEETLE 1       /* TapKey on an ATmega32U4 Beetle */
 
