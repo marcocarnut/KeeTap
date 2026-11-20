@@ -104,6 +104,8 @@ Start from `../EPDPages/boot` + `src/usbdev.c` (1.8 KB, polled USB, crash-safe t
 - [x] Sim tests (`test/test_rng.py`): noiseless ADC → bandgap health failure → no output; with `RNG_SIM_NOISE` → seeded, 50 distinct outputs, ~50 % ones. (The sim's watchdog is patterned yet passes health tests: they catch dead sources, not weak ones.)
 - [x] Re-measured in place on the board (app 20, 1M of the pool's own bandgap samples as absorbed): **1.36** bits/sample. Credit stays 1/4.
 - [x] Boot watchdog intervals over 10 power-ons (1,280, too few for a firm figure): **3.19** bits/interval. Credit stays 1/2.
+- [x] RANDOM (0x57, app 23, no gate): 32 bytes of the pool's output a request, the same squeeze and ratchet as the signer's (never the capacity), nothing until seeded; `tools/tkrand.py` streams it (`tkrand.py | RNG_test stdin8`). Round trips measured on app 22: 1.3 ms, ~24 KB/s before Ascon's own time
+- [ ] PractRand over `tkrand.py` on the board
 - [ ] Hedged nonces: as built (M5), k comes from the pool alone, since the tuples are computed before any key or message is known (D16). Hedging with the key would tie tuples to a slot; to decide.
 
 ## M5 — Signer, device side  `[~]`

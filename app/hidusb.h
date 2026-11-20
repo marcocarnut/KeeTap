@@ -44,6 +44,8 @@
 #define TK_FUNC_SIGN        0x54    /* [1] slot, [2] id, count 32: digest */
 #define TK_FUNC_RESULT      0x55    /* [2] id, [1] half -> [1] state */
 #define TK_FUNC_CANCEL      0x56    /* [2] id */
+#define TK_FUNC_RANDOM      0x57    /* -> [3] 32 and 32 bytes of the pool's,
+                                       or 0: not seeded; [1..2] as asked */
 
 #define DM_INFO_EESIZE      5       /* [5..6] EEPROM size */
 #define DM_INFO_STATE       7       /* [7] the state byte */

@@ -560,6 +560,20 @@ uint8_t app_request(uint8_t *v)
     case TK_FUNC_SHARE:         /* count 32 */
         if (n != 32 || !signer_share(d)) goto refuse;
         goto done;
+    case TK_FUNC_RANDOM:        /* -> [3] 32, and 32 bytes; 0: not seeded */
+        /* The board as a random number generator, for anybody (PractRand
+           over tools/tkrand.py). The same squeeze the signer's keys and
+           nonces come from, ratchet and all (rng.c): what comes out is the
+           sponge's rate after a permutation, its 256-bit capacity never,
+           so it says nothing of what the signer gets before or after.
+           [1..2] stay as asked, to tell one's own answer by. */
+        if (rng_get(d, 32)) {
+            v[3] = 32;
+        } else {
+            v[3] = 0;
+            memset(d, 0, 32);
+        }
+        return 1;
     case TK_FUNC_PUBKEY: {      /* [1] slot, [2] 0/1: x or y */
         uint8_t pub[64];
         v[3] = signer_public(v[1], pub) ? 32 : 0;
