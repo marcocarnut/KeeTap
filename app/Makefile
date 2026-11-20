@@ -12,7 +12,7 @@
 CC      = avr-gcc
 MCU     = atmega32u4
 F_CPU   = 16000000
-APP_VER = 22
+APP_VER = 23
 CFLAGS  = -mmcu=$(MCU) -DF_CPU=$(F_CPU)UL -Os -std=gnu99 -Wall -Wextra \
           -Wno-unused-parameter -ffunction-sections -fdata-sections \
           -mcall-prologues -I../core -I. -DAPP_VER=$(APP_VER) \
@@ -26,7 +26,7 @@ ECCFLAGS = -DuECC_SUPPORTS_secp160r1=0 -DuECC_SUPPORTS_secp192r1=0 \
 APPLINK = -nostartfiles -Wl,--gc-sections -Wl,--section-start=.data=0x800200
 SRC     = apphdr.S coreapi.S tapkey.c hidusb.c rng.c xtea.S ascon_permute.S \
           signer.c ecc/uECC.c ecc/p256_reduce.S ecc/mul256.S
-HDRS    = ../core/layout.h ../core/core.h hidusb.h xtea.h keymap_us.h rng.h signer.h
+HDRS    = ../core/layout.h ../core/core.h hidusb.h xtea.h keymap_us.h rng.h signer.h clocklearn.h
 
 all: tapkey.hex
 

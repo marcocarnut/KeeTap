@@ -33,6 +33,7 @@ testapp%.hex: testapp%.elf
 	python3 ../app/apphex.py $(@:.hex=.bin) $@
 
 test: all
+	cc -Wall -Wextra -o out/test_clocklearn test_clocklearn.c && out/test_clocklearn
 	python3 test_core.py
 	python3 test_app.py
 	python3 test_rng.py

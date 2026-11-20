@@ -16,6 +16,7 @@
 #include "core.h"
 #include "hidusb.h"
 #include "keymap_us.h"
+#include "clocklearn.h"
 
 #include "rng.h"
 #include "signer.h"
@@ -65,6 +66,17 @@ static uint32_t cal_frames, cal_ticks;  /* frames and ticks while both ran */
 static int16_t  clk_trim;       /* the owner's, on top: 0.01 ppm (TK_CLOCK_TRIM) */
 static int32_t  clk_tfrac;      /* its correction owed, in 0.01 ppm-ms */
 static uint8_t  clk_frames;     /* the last poll went by the frames */
+
+/* The trim, learned (clocklearn.h): from one set to the next, kept here --
+   a replug loses the clock, and what it was measured against with it. */
+static uint32_t lrn_since;      /* the set this interval began at, seconds */
+static uint32_t lrn_timer_ms;   /* of it, kept by the timer */
+static int32_t  lrn_acc_ms;     /* what the sets too soon to judge took out */
+static uint8_t  lrn_on;         /* an interval running, the trim unchanged */
+static uint8_t  lrn_what = CLK_LEARN_NONE;      /* the last set's verdict */
+static int16_t  lrn_corr;       /* ...the correction it applied, 0.01 ppm */
+static int32_t  lrn_err_ms;     /* ...what it found the clock off by */
+static uint32_t lrn_span_s;     /* ...over how long */
 
 /* It also counts the core's update window, in tenths (layout.h). */
 ISR(TIMER1_COMPA_vect)
@@ -117,11 +129,15 @@ static void clock_add(uint16_t m)
     }
 }
 
-/* The trim, from the EEPROM: at power-on and after every WRITE */
+/* The trim, from the EEPROM: at power-on and after every WRITE. A trim
+   changed in the middle of an interval leaves nothing to learn from it. */
 static void clock_trim_load(void)
 {
     uint16_t t = eeprom_read_word((const uint16_t *)TK_CLOCK_TRIM);
-    clk_trim = t == 0xFFFF ? 0 : (int16_t)t;
+    int16_t trim = t == 0xFFFF ? 0 : (int16_t)t;
+    if (trim != clk_trim)
+        lrn_on = 0;
+    clk_trim = trim;
 }
 
 /* The clock brought up to now: by the host's frames when they are coming
@@ -132,13 +148,20 @@ static void clock_trim_load(void)
    frame and a tick that swap order give df 2 then 0 for dt 1 and 1; the
    frames must take both or the sum stops telescoping. App 19 accepted
    the 2 and refused the 0 (the timer's 1 counted instead): a millisecond
-   gained at every swap, +45% on the board (2026-11-19). */
-static void clock_poll(void)
+   gained at every swap, +45% on the board (2026-11-19).
+
+   And it must be judged over 16 ms or more. A tick at a time, frames that
+   have stopped (the host asleep) give df 0 for dt 1, within the window's
+   two: app 22 took that as the frames agreeing, and its clock stood still
+   while the host slept (seen in the simulator, which makes no frames,
+   2026-11-20). Over 16 ms, 0 frames against 16 ticks is plainly refused.
+   Only a read or a set (exact) brings in the last few ms before that. */
+static void clock_poll(uint8_t exact)
 {
     uint16_t f = frame(), t = ticks();
     uint16_t df = (f - clk_frame) & 0x7FF, dt = t - clk_tick;
 
-    if (!dt)
+    if (!dt || (dt < 16 && !exact))
         return;
     clk_frame = f;
     clk_tick = t;
@@ -157,6 +180,8 @@ static void clock_poll(void)
         return;
     }
     clk_frames = 0;
+    if (lrn_timer_ms < 0xFFFF0000UL)
+        lrn_timer_ms += dt;
     clk_frac -= (int32_t)dt * clk_ppm;  /* fast by clk_ppm: take it back */
     int16_t fix = clk_frac / 1000000;
     clk_frac -= (int32_t)fix * 1000000;
@@ -167,7 +192,39 @@ static void clock_poll(void)
    begin before sending. */
 void hidClockSet(uint32_t t)
 {
-    clock_poll();
+    clock_poll(1);
+    if (clk_ok) {               /* it was running: how far off is it? */
+        if (!lrn_on) {
+            lrn_what = CLK_LEARN_CHANGED;
+        } else if (clk_s - t + 2000 < 4000) {   /* within 2000 s, either way */
+            int16_t trim = clk_trim;
+            lrn_err_ms = lrn_acc_ms + (int32_t)(clk_s - t) * 1000 + clk_ms;
+            lrn_span_s = t - lrn_since;
+            lrn_what = clk_learn(lrn_err_ms, lrn_span_s, lrn_timer_ms,
+                                 &trim, &lrn_corr);
+            if (lrn_what == CLK_LEARN_APPLIED) {
+                eeprom_update_word((uint16_t *)TK_CLOCK_TRIM, trim);
+                clk_trim = trim;
+                clk_tfrac = 0;
+            } else if (lrn_what == CLK_LEARN_SHORT && lrn_span_s < CLK_LEARN_MIN_S) {
+                /* Too soon -- the page sets the clock whenever it opens:
+                   the interval goes on, owed what this set took out. */
+                lrn_acc_ms = lrn_err_ms;
+                clk_s = t;
+                clk_ms = 0;
+                clk_frac = 0;
+                return;
+            }
+        } else {
+            lrn_what = CLK_LEARN_BIG;
+            lrn_err_ms = 0;
+            lrn_span_s = 0;
+        }
+    }
+    lrn_since = t;
+    lrn_timer_ms = 0;
+    lrn_acc_ms = 0;
+    lrn_on = 1;
     clk_s = t;
     clk_ms = 0;
     clk_frac = 0;
@@ -176,7 +233,7 @@ void hidClockSet(uint32_t t)
 
 uint8_t hidClock(uint32_t *t, uint16_t *m)
 {
-    clock_poll();
+    clock_poll(1);
     *t = clk_s;
     if (m) *m = clk_ms;
     return clk_ok;
@@ -248,7 +305,7 @@ void hidBegin(void)
 void hidPoll(void)
 {
     corePoll();
-    clock_poll();
+    clock_poll(0);
     if (restartWanted && (uint16_t)(ticks() - restartAsked) > 50) {
         restartWanted = 0;
         allowOpen = 0;
@@ -441,6 +498,22 @@ uint8_t app_request(uint8_t *v)
             d[9] = clk_ppm;     /* [13..14] the timer's error, learned, ppm */
             d[10] = clk_ppm >> 8;
             d[11] = clk_frames; /* [15] going by the host's frames */
+            /* the trim, learned: [16] the last set's verdict
+               (clocklearn.h), [17..18] its correction, [19..22] what it
+               found the clock off by, ms, [23..26] over how many seconds;
+               [27..30] seconds into the interval now running, [31] 1 if
+               one is (set since power-on, the trim unchanged), [32..35]
+               how much of it the timer kept, ms */
+            d[12] = lrn_what;
+            d[13] = lrn_corr;
+            d[14] = lrn_corr >> 8;
+            for (uint8_t i = 0; i < 4; i++) {
+                d[15 + i] = lrn_err_ms >> (8 * i);
+                d[19 + i] = lrn_span_s >> (8 * i);
+                d[23 + i] = (t - lrn_since) >> (8 * i);
+                d[28 + i] = lrn_timer_ms >> (8 * i);
+            }
+            d[27] = ok && lrn_on;
             return 1;
         }
         break;                  /* setting it: both gates, below */

@@ -115,6 +115,24 @@ def clock(fd):
           % ('' if r[10] else 'unset: ', time.strftime('%Y-%m-%d %H:%M:%S', time.gmtime(t)),
              r[8] | r[9] << 8, 'by the host\'s USB frames' if r[15] else 'by the timer',
              trim / 100, ppm))
+    if len(r) >= 36 and (r[16] or r[31]):     # app 23: the trim, learned
+        i32 = lambda i, sg=False: int.from_bytes(r[i:i + 4], 'little', signed=sg)
+        corr = int.from_bytes(r[17:19], 'little', signed=True)
+        err, span = i32(19, True), i32(23)
+        what = LEARNED.get(r[16], 'verdict %d' % r[16])
+        if r[16] and span:
+            what += ': off %+.3f s over %.1f h, %+.2f ppm' % (err / 1e3, span / 3600, err / 1e3 / span * 1e6)
+        if r[16] == 1:
+            what += ', trim moved %+.2f ppm' % (corr / 100)
+        print('last set: %s' % what)
+        if r[31]:
+            print('since then: %.1f h, %.1f s of it by the timer (learns at the next set after 6 h)'
+                  % (i32(27) / 3600, i32(32) / 1e3))
+
+
+LEARNED = {0: 'none since power-on', 1: 'trim learned', 2: 'interval under 6 h, nothing learned',
+           3: 'the host slept, nothing learned', 4: 'over 100 ppm off, nothing learned',
+           5: 'the trim changed meanwhile, nothing learned'}
 
 
 def main():

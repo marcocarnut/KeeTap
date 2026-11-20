@@ -87,7 +87,7 @@ def s_tap_and_hold():
         sim.pad(PAD)
         b = sim.power()                 # the app seeds the pad at power-on
         r = ask(b, tc.INFO)
-        check(r[12] == 1 and r[13] == 22, 'the app runs: version %d' % r[13])
+        check(r[12] == 1 and r[13] == 23, 'the app runs: version %d' % r[13])
         ser = b.string(3)
         spelled = ''.join('%X%X' % (c & 15, c >> 4) for c in r[21:31])
         check(ser == spelled, 'INFO\'s serial bytes spell the USB serial: %s, %s' % (spelled, ser))
@@ -250,7 +250,9 @@ def s_clock_trim():
         trim = int.from_bytes(bytes(r[11:13]), 'little', signed=True)
         check(trim == 0, 'no trim at first (%d)' % trim)
         time.sleep(1.0)
-        check(r[15] == 1, 'the clock goes by the host\'s frames')
+        # the simulator makes no USB frames (UDFNUM stays 0), as a host
+        # asleep: app 22 took a stopped count for the frames agreeing
+        check(ask(b, 0x6C)[15] == 0, 'no frames coming: the clock goes by the timer')
         check(ask(b, tc.WRITE, 0x3B0, 2, (-1234).to_bytes(2, 'little', signed=True))[0] == tc.REFUSED,
               'the trim: a WRITE, refused with the window shut')
         sim.pad('hold 4500')
@@ -272,7 +274,79 @@ def s_clock_trim():
         sim.stop()
 
 
-SCENARIOS = [s_tap_and_hold, s_tone, s_totp, s_clock_trim]
+def learned(b):
+    r = ask(b, 0x6C)
+    u = lambda i: int.from_bytes(bytes(r[i:i + 4]), 'little')
+    return dict(what=r[16], corr=int.from_bytes(bytes(r[17:19]), 'little', signed=True),
+                err=int.from_bytes(bytes(r[19:23]), 'little', signed=True), span=u(23),
+                since=u(27), on=r[31], timer=u(32),
+                trim=int.from_bytes(bytes(r[11:13]), 'little', signed=True))
+
+
+def s_clock_learn():
+    """The trim, learned (app 23): each set that finds the clock running
+    judges the interval since the one before. Six hours make a verdict
+    that applies, which the host's test of clk_learn() covers; here, the
+    plumbing, the verdicts that refuse, and sets too soon that leave the
+    interval going (the simulator makes no frames,
+    so its clock runs by the timer; the verdict on too short an interval
+    comes before the one on that)."""
+    sim = AppSim('learn', eeprom(entry('.', text('a'))))
+    key = bytes(range(16))
+
+    def keyset(t):
+        time.sleep(1 - time.time() % 1)
+        return ask(b, 0x6A, 0, 20, key + t.to_bytes(4, 'little'))[0]
+    try:
+        sim.connect()
+        sim.pad(PAD)
+        b = sim.power()
+        lr = learned(b)
+        check(lr['what'] == 0 and not lr['on'], 'at first: no verdict, no interval (%r)' % lr)
+        sim.pad('hold 4500')
+        time.sleep(5.0)
+        ask(b, tc.WRITE, 0x384, 8, xtea(bytes(8), key))
+        check(keyset(1500000000) == 0x6A, 'set by KEYAUTH')
+        lr = learned(b)
+        check(lr['what'] == 0 and lr['on'] == 1 and lr['since'] <= 1,
+              'the first set: an interval begins, nothing judged (%r)' % lr)
+        time.sleep(2.5)
+        lr = learned(b)
+        check(2 <= lr['since'] <= 3 and lr['timer'] >= 2000,
+              'it counts, by the timer: the simulator makes no frames (%r)' % lr)
+        keyset(1500000003)
+        lr = learned(b)
+        check(lr['what'] == 2 and lr['span'] == 3 and abs(lr['err']) < 1100 and lr['trim'] == 0
+              and lr['since'] == 3 and lr['on'] == 1 and lr['timer'] >= 3000,
+              'set again after 3 s: too short, the trim kept, the interval going on (%r)' % lr)
+        # two seconds ahead of the board (a second has passed): the
+        # interval owes the board them
+        keyset(1500000006)
+        lr = learned(b)
+        check(lr['what'] == 2 and lr['span'] == 6 and lr['since'] == 6 and abs(lr['err']) < 2100,
+              'and again at 6 s: still the one interval (%r)' % lr)
+        keyset(1500005000)
+        lr = learned(b)
+        check(lr['what'] == 4 and lr['trim'] == 0, 'a jump of 5000 s: not the crystal (%r)' % lr)
+        sim.pad('hold 4500')
+        time.sleep(5.0)
+        ask(b, tc.WRITE, 0x3B0, 2, (500).to_bytes(2, 'little', signed=True))
+        lr = learned(b)
+        check(lr['on'] == 0 and lr['trim'] == 500, 'the trim changed: the interval is void (%r)' % lr)
+        ask(b, tc.WRITE, 0x384, 8, xtea(bytes(8), key))    # the same: nothing voided
+        keyset(1500005010)
+        lr = learned(b)
+        check(lr['what'] == 5 and lr['on'] == 1 and lr['trim'] == 500,
+              'the next set: judged changed, and a new interval (%r)' % lr)
+        b = sim.power()
+        lr = learned(b)
+        check(lr['what'] == 0 and not lr['on'] and lr['trim'] == 500,
+              'a replug: the trim kept, the rest gone (%r)' % lr)
+    finally:
+        sim.stop()
+
+
+SCENARIOS = [s_tap_and_hold, s_tone, s_totp, s_clock_trim, s_clock_learn]
 
 
 def main():
