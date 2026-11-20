@@ -106,6 +106,8 @@
 #define TK_SETTINGS     0x380           /* DigiMacro's 0x1E0 */
 #define TK_OWN          0x3A0
 #define TK_CLOCK_TRIM   (TK_OWN + 0x10)
+#define TK_SIGNER_OWN   TK_OWN          /* the share's check and the counters: */
+#define TK_SIGNER_OWN_LEN 16            /* WRITE skips them (from app 23) */
 #define TK_KEY_ADDR     0x3C0
 #define TK_KEY_LEN      64
 #define TK_KEY_SLOTS    2

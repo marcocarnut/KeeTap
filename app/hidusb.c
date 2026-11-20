@@ -679,8 +679,13 @@ uint8_t app_request(uint8_t *v)
         break;
 
     case DM_FUNC_WRITE:
-        for (; n && IN_EEPROM(addr); n--, addr++)
-            eeprom_update_byte((uint8_t *)addr, *d++);
+        /* All but the signer's own: the share's check and the slots'
+           counters (layout.h). Written back from a backup, an older
+           counter would have the next key reuse a keystream, and another
+           check would let another share unwrap the keys into nonsense. */
+        for (; n && IN_EEPROM(addr); n--, addr++, d++)
+            if (addr < TK_SIGNER_OWN || addr >= TK_SIGNER_OWN + TK_SIGNER_OWN_LEN)
+                eeprom_update_byte((uint8_t *)addr, *d);
         clock_trim_load();      /* it might have been the trim */
         hidKeyForget();         /* the secrets, or their check value, may
                                    not be what the key was for any more */

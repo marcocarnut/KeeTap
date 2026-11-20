@@ -116,6 +116,13 @@ def s_tap_and_hold():
         check(r[0] == tc.READ and r[4:12] == b'\xff' * 8,
               'READ of the key area (0x3C0): 0xFF, not the key (%s)' % r[4:12])
         ask(b, tc.WRITE, 0x3C0, 4, b'\x11\x22\x33\x44')
+        # a backup's restore, crossing the signer's own bytes into the trim
+        ask(b, tc.WRITE, 0x39C, 22, bytes(range(1, 23)))
+        r = ask(b, tc.READ, 0x39C, 22)
+        check(r[4:8] == bytes(range(1, 5)) and r[4 + 4:4 + 20] == b'\xff' * 16
+              and r[24:26] == bytes([21, 22]),
+              "WRITE across 0x3A0..0x3AF: around it written, the signer's own skipped (%s)"
+              % r[4:26].hex())
     finally:
         sim.stop()
     k = open(os.path.join(sim.dir, 'eeprom.bin'), 'rb').read()[0x3C0:0x3C8]
