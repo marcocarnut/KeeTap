@@ -30,6 +30,7 @@ all:
 
 test: all
 	$(MAKE) -C test test
+	python3 agent/test_agent.py
 
 # the core and an app as one image: the app's records, then the core's
 $(FULL): all
