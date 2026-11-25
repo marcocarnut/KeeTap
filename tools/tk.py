@@ -120,7 +120,7 @@ def clock(fd):
         corr = int.from_bytes(r[17:19], 'little', signed=True)
         err, span = i32(19, True), i32(23)
         what = LEARNED.get(r[16], 'verdict %d' % r[16])
-        if r[16] and span:
+        if r[16] in (1, 2, 3, 4) and span:     # 5 leaves the last figures standing
             what += ': off %+.3f s over %.1f h, %+.2f ppm' % (err / 1e3, span / 3600, err / 1e3 / span * 1e6)
         if r[16] == 1:
             what += ', trim moved %+.2f ppm' % (corr / 100)
