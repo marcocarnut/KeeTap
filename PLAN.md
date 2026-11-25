@@ -122,6 +122,7 @@ Start from `../EPDPages/boot` + `src/usbdev.c` (1.8 KB, polled USB, crash-safe t
 ## M6 — Signer, daemon side (`../garmin`)  `[ ]`
 
 - [ ] `UsbTransport` (hidraw) next to `BleTransport`; selected by config
+- [x] Standalone agent for people without the watch (2026-11-25): `agent/` (tapkey-agent), the garmin agent's TapKey half without GLib/GUdev/watch; same share file; tested with fake boards behind a real ssh-agent and OpenSSH's tools; `tapkey-agent keys` checked against the real board. **To do:** one real signature with a tap; decide whether the garmin agent imports this package instead of its own copy (that session's call)
 - [ ] Show the request on the laptop (user, server, forwarded, requesting command) as a notification. Port the watch's KNOWN/NEW/KEY CHANGED host enrollment to the daemon
 - [ ] Share creation at pairing and delivery at each session
 - [ ] Several devices at once (watch + Beetle), optional
