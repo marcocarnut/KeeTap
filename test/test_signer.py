@@ -23,7 +23,7 @@ from test_app import AppSim, entry, eeprom, PAD, text, typed
 from usbip import Gone
 
 HERE = tc.HERE
-APP = os.path.join(HERE, 'tapkey-sim.hex')
+APP = os.path.join(HERE, 'keetap-sim.hex')
 REFUSED = tc.REFUSED
 
 SIGNER, SHARE, PUBKEY, KEYGEN, SIGN, RESULT, CANCEL = range(0x50, 0x57)

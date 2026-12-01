@@ -1,6 +1,6 @@
 /*
- * TapKey's app: DigiMacro (../DigiMacro/DigiMacro.ino, the C app of
- * firmware 17) on an ATmega32U4 Beetle, under TapKey's core. What changed
+ * KeeTap's app: DigiMacro (../DigiMacro/DigiMacro.ino, the C app of
+ * firmware 17) on an ATmega32U4 Beetle, under KeeTap's core. What changed
  * is the hardware, and only that:
  *
  *   the pad      a piezo disc's outer ring on D10 (PB6, ADC13), read
@@ -240,7 +240,7 @@ static inline uint16_t ticks(void) { return (uint16_t)millis(); }
 
 #define TABLE_BASE      ((uint8_t *)0x000)
 #define TABLE_TOP       ((uint8_t *)TK_TABLE_TOP)   /* one past the last
-                                               table byte: 896 on TapKey */
+                                               table byte: 896 on KeeTap */
 #define MACRO_MAX_SYM   5
 
 #define HDR_END(h)      (((h) & 0x07) >= MACRO_MAX_SYM)
@@ -262,7 +262,7 @@ static inline uint16_t ticks(void) { return (uint16_t)millis(); }
                                        pressed with no key -- which no
                                        keystroke byte can say, 0 ending the
                                        macro. 0xF5 would be 6 symbols */
-/* TapKey's, from the same family (arguments no header can have: the
+/* KeeTap's, from the same family (arguments no header can have: the
    header, arg - 1, of six symbols or more):
  *
  *      0x81 F0 n  (note dur) x n    {tone}: n notes, n 1..255. A note is
@@ -313,7 +313,7 @@ static inline uint16_t ticks(void) { return (uint16_t)millis(); }
 /* The last 32 bytes, kept out of the table's reach. All of them are spoken
  * for; anything more will have to come out of the table.
  *
- * On TapKey they are at TK_SETTINGS (0x380, core/layout.h), each at the same
+ * On KeeTap they are at TK_SETTINGS (0x380, core/layout.h), each at the same
  * offset from there as DigiMacro's from 0x1E0, which the addresses below
  * are given as:
  *

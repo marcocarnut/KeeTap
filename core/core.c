@@ -1,5 +1,5 @@
 /*
- * TapKey's core: the bootloader in the ATmega32U4's boot section, and the
+ * KeeTap's core: the bootloader in the ATmega32U4's boot section, and the
  * only part of a board that USB can never rewrite.
  *
  * DigiMacro's core (../DigiMacro/core/core.c) brought to the 32U4: it is the
@@ -7,7 +7,7 @@
  * whether there is an app to run, and it checks the password that guards
  * those pages, app or no app. Everything else is the app's, where it can be
  * fixed by an update. Differences from DigiMacro's, all forced by the chip
- * or by what a TapKey keeps:
+ * or by what a KeeTap keeps:
  *
  *  - it is the bootloader (BOOTRST), at CORE_START: only the boot section
  *    may write flash on the 32U4. The app starts at 0 and owns the vectors.

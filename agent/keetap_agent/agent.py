@@ -1,10 +1,10 @@
 """OpenSSH's agent protocol, in front of the agent already running (gnome-
-keyring's, ssh-agent), so a TapKey adds keys rather than replacing them.
+keyring's, ssh-agent), so a KeeTap adds keys rather than replacing them.
 
-- REQUEST_IDENTITIES: the TapKey keys plugged in, then the other agent's,
-  then TapKey keys not plugged in (a server that takes an ordinary key does
+- REQUEST_IDENTITIES: the KeeTap keys plugged in, then the other agent's,
+  then KeeTap keys not plugged in (a server that takes an ordinary key does
   not stall on a board that is not there)
-- SIGN_REQUEST for a TapKey key: the board, after a tap
+- SIGN_REQUEST for a KeeTap key: the board, after a tap
 - anything else (other keys, ssh-add, lock, extensions): to the other agent
   as it came. A tap never approves the other agent's keys.
 

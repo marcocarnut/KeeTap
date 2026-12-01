@@ -1,8 +1,13 @@
-# TapKey — plan
+# KeeTap — plan
 
 A DigiMacro-style morse macro keyboard/mouse on an ATmega32U4 Beetle (DFRobot DFR0282, 16 MHz
 crystal), with an on-device ECDSA P-256 key that signs SSH requests from the garmin agent's
 daemon when the user taps a `{sign}` macro.
+
+Named TapKey until 2026-12-01; renamed KeeTap because Tapkey GmbH (Vienna) holds the TAPKEY
+mark for access control. Internal identifiers keep the old name where existing boards, backups or
+key files depend on it: the app header's magic `TK`, the C prefixes `TK_*`, the page's board id
+`tapkey` in backup files, the `TAPKEY` line of the page's key file.
 
 Status legend: `[x]` done · `[~]` in progress · `[ ]` to do · `(?)` needs a decision.
 ECC work (benchmarks, asm generators, models, cross-checks) lives in `../microecc`; this repo
@@ -29,13 +34,13 @@ Sibling projects referenced: `../microecc`, `../DigiMacro`, `../EPDPages`, `../D
 | D11 | The precompute is resumable: one comb row (~14 ms) per `app_loop` pass. | Keeps pad, IR and typing responsive. No batching needed at sign time. |
 | D12 | Pins: piezo disk outer ring = touch pad on **D10** (PB6, ADC13, OC4B); inner terminal on **D9** (PB5, ADC12, OC4B inverse) — floating with its digital buffer off when idle, Timer4 complementary PWM to beep. IR receiver on **RX** (PD2/INT2). Status LED D13 (PC7). RNG ADC noise on ADC1−ADC0 (PF1/PF0, not broken out). | Touch uses EPDPages' ADC method, which needs ADC pins. Push-pull drive gives ~10 Vpp beeps. INT2 suits the NEC decoder. Leaves A0–A2, SCL/SDA and TX free. |
 | D13 | App base = DigiMacro's **C** app (last C commit `6f530fe`), not the asm one. `{totp}` via tinytotp's PRECOMP asm (372 B). | The asm app is tied to ATtiny85 registers and its 4 KB limit. tinytotp already ran on a 32U4. |
-| D14 | EEPROM layout B: table 0x000–0x37F (896 B), DigiMacro's 32 settings at 0x380 (same offsets as from its 0x1E0; password 0x394), TapKey's own settings 0x3A0–0x3BF, key area 0x3C0–0x3FF (two 32-byte slots). READ/WRITE reach 0x000–0x3BF only; INFO's EEPROM size says 960. | Room for more macros and settings; the key area stays unreachable over USB. The page keeps one base address per board. |
+| D14 | EEPROM layout B: table 0x000–0x37F (896 B), DigiMacro's 32 settings at 0x380 (same offsets as from its 0x1E0; password 0x394), KeeTap's own settings 0x3A0–0x3BF, key area 0x3C0–0x3FF (two 32-byte slots). READ/WRITE reach 0x000–0x3BF only; INFO's EEPROM size says 960. | Room for more macros and settings; the key area stays unreachable over USB. The page keeps one base address per board. |
 | D15 | `{tone}` = `0x81 F0 n` + n × (MIDI note 1..127 or rest ≥ 128, duration ×10 ms); `0x81 EF`/`EE` set aside for `{sign}`/`{refuse}`. Beeper: Timer4 push-pull on D10/D9, loudest ~3500 Hz on the taped disc. | Cheap note table (octaves are shifts); the table walk steps over the notes so their bytes are free. |
 | D16 | Signing keys live in the key area's slots, never in the table; `{sign N}` names a slot. Precomputed tuples (k, k⁻¹, r) are key-independent; r·d is computed at sign time (~1 ms). | A key in the table would be readable over USB (behind a hold) and decryptable with the host's K: no stronger than a DigiMacro secret. |
-| D17 | One page for both boards: DigiMacro's page, branch `tapkey` in ../DigiMacro (board profiles from INFO, `{tone}`, TapKey app updates, board-bound backups). | Reuse the page; DigiMacro boards keep every old behaviour. |
+| D17 | One page for both boards: DigiMacro's page, branch `keetap` in ../DigiMacro (board profiles from INFO, `{tone}`, KeeTap app updates, board-bound backups). | Reuse the page; DigiMacro boards keep every old behaviour. |
 | D18 | The core stays as it is; the watchdog is sampled for entropy only at power-on, in `app_setup()`. Bandgap credited 1/4 bit/sample (assessed 0.79); differential channels never credited. | Sampling and supervising cannot share one watchdog without losing the reset when interrupts are off; a seeded, ratcheted pool needs no continuous watchdog. |
 | D19 | Signer protocol over the vendor report, verbs 0x50–0x56: SIGNER (state), SHARE (32 B, no gate), PUBKEY, KEYGEN (both gates + share), SIGN (slot, id, 32-byte digest; no gate: the tap is the gate), RESULT, CANCEL. Slot i holds d XOR an Ascon keystream keyed by (share, slot, a counter bumped per keygen); `TK_OWN` holds an 8-byte share check and the counters. The first share binds a board with no key; then a wrong one is refused. A request beeps (again every 4 s), waits 30 s for `{sign N}` (`0x81 EF N+1`) or `{refuse}` (`0x81 EE`); statuses are the garmin agent's. | The host hashes (no SHA-256 on the board, which can't show what it signs anyway). Ascon is already on board for the pool. One request at a time keeps RAM and reasoning small. |
-| D20 | The garmin daemon drives TapKey as a second signing backend (garmin-c2's `tapkey.py`): routed by key blob, never blocking its GLib loop, one share per board at `~/.config/tapkey/<serial>.share`, slot names from its config, a desktop notification while the board waits. **TapKey taps never approve upstream (gnome-keyring) keys**, and there's no per-request MAC. | TapKey can't show what is being approved; the watch can. A MAC buys nothing against a same-uid process, which can read the share file; context (the notification) is the answer to a confused tap. |
+| D20 | The garmin daemon drives KeeTap as a second signing backend (garmin-c2's `keetap.py`): routed by key blob, never blocking its GLib loop, one share per board at `~/.config/keetap/<serial>.share`, slot names from its config, a desktop notification while the board waits. **KeeTap taps never approve upstream (gnome-keyring) keys**, and there's no per-request MAC. | KeeTap can't show what is being approved; the watch can. A MAC buys nothing against a same-uid process, which can read the share file; context (the notification) is the answer to a confused tap. |
 
 ---
 
@@ -68,20 +73,20 @@ Start from `../EPDPages/boot` + `src/usbdev.c` (1.8 KB, polled USB, crash-safe t
 - [x] Sim tests (`test/test_core.py`, USB/IP host in Python, no root): enumerate, strings, INFO, FREAD refused, update + commit, key wipe, keyboard reports, window + reopen, password (wrong / turned away / right), update cut off by power, HALTED (hang, crash), replug
 - [ ] Host-side unit tests + ABI checker (port `DigiMacro/core/test`, `tools/checkcore.py`)
 - [x] Size check in the build: fits below the table; no .data (no C runtime); RAM below APP_RAM
-- [x] Hardware (2026-11-18, DigiISP as usbasp-clone, `make flash`): core + test app installed over Caterina, fuses kept FF/D8/CB, lock bits open. Enumerates full speed as TapKey / postcogito.org, serial = chip ID (`2344C474639351A07729`); INFO right; update over hidraw (`tools/tk.py update`: 7 pages in 0.1 s, committed, v2 runs); hung app → watchdog → HALTED → recovered by an update from core only
+- [x] Hardware (2026-11-18, DigiISP as usbasp-clone, `make flash`): core + test app installed over Caterina, fuses kept FF/D8/CB, lock bits open. Enumerates full speed as KeeTap / postcogito.org, serial = chip ID (`2344C474639351A07729`); INFO right; update over hidraw (`tools/kt.py update`: 7 pages in 0.1 s, committed, v2 runs); hung app → watchdog → HALTED → recovered by an update from core only
 - [ ] An app update from the DigiMacro page (needs the page's 128-byte-page support: M3)
 
 **Done when:** a dummy app is installed and runs through the core on a real Beetle from the DigiMacro page, and all sim tests pass. (All but "from the page" done: that moves to M3.)
 
 ## M2 — App: DigiMacro on the 32U4  `[~]`
 
-- [x] Port the C app (`6f530fe`; `app/tapkey.c`, `app/hidusb.c`: DigiMacro's files with only the hardware patched; READ/WRITE confined to the 512-byte map, so never the key slot): table walk and escapes, playback, morse decoder, lockout, secrets (XTEA-CTR), power-on macro, IR NEC decoder (INT2), `app_request` verbs, LEARN, KEYAUTH/PROVE
+- [x] Port the C app (`6f530fe`; `app/keetap.c`, `app/hidusb.c`: DigiMacro's files with only the hardware patched; READ/WRITE confined to the 512-byte map, so never the key slot): table walk and escapes, playback, morse decoder, lockout, secrets (XTEA-CTR), power-on macro, IR NEC decoder (INT2), `app_request` verbs, LEARN, KEYAUTH/PROVE
 - [x] Touch pad: EPDPages' ADC method and thresholds on the piezo's outer ring (D10), inner terminal floating (D9, DIDR set). On hardware (2026-11-19, 15 mm disc taped to the chip, no series resistor): idle 544–563, a finger +54..+467 (median +407) against a threshold of ~+38; taps, dashes and a 6 s hold all register. `make PAD_PROBE=1` + `tools/padwatch.py` for tuning **Fixed 2026-11-19:** released touches sometimes stayed down (dot read as dash, an unasked window, a dot read as `..`): idle readings cluster at ~-6 and ~+17 (to +28), and EPDPages' release threshold (+18) sat inside the upper cluster. Now press at average+1/8 (~+72), release at +1/16 (~+36); the inner terminal is held low between readings to bleed piezo charge. Re-measured: no stuck touches, taps +421 median.
 - [x] Beeper: Timer4 complementary PWM on D9/D10 (~10 Vpp); loudest ~3500 Hz on the taped disc; the pad's readings start over after a beep. `{tone}` (D15) plays melodies from macros (on hardware: Ode to Joy)
 - [x] EEPROM map for 1 KB: layout B (D14)
 - [x] Clock and `{totp}` as DigiMacro 19 (app version 19): clock off the crystal (keeps time while the host sleeps), CLOCK 0x6C (read ungated; set behind hold + password), KEYAUTH with the time; `{totp}` = `0x80 7F` + 40 bytes of midstates, HMAC-SHA1 in C (`sha1_block` ~1.2 KB; tinytotp's 372-byte asm could replace it if flash gets tight). Sim: RFC 6238 vector, no-clock `000000` stop, KEYAUTH time.
 - [x] Lock the clock to USB frames (`UDFNUM`): the resonator runs +880 ppm, so the clock counts the host's frames, the timer (corrected by the error learned against them) while the host sleeps. **App 23 (2026-11-20):** frames judged over 16 ms or more -- app 22 took a stopped count (a host asleep, or the simulator, which makes no frames) for agreement a tick at a time, and its clock stood still
-- [x] The trim (0x3B0, 0.01 ppm), learned (app 23, `app/clocklearn.h`): the overnight run (`tapkey-drift-1.txt`, 9.5 h, host awake) found the board -18.4 ppm against NTP and 0.0 against the laptop's raw clock -- the laptop's crystal, not the board's, so the trim is per host. Each set of a running clock judges the interval since the first set: after 6 h (the host awake: the timer under 0.1% of it), a correction of up to 100 ppm is applied to the trim; sets too soon carry their offset and leave the interval going (the page sets the clock whenever it opens). The page shows it and sets the trim by hand; `tk.py clock` too. Host test `test/test_clocklearn.c`. **To do on the board:** check that it learns about +18.4 ppm after a night plugged in, and that a suspend gives the "host slept" verdict with the clock still running
+- [x] The trim (0x3B0, 0.01 ppm), learned (app 23, `app/clocklearn.h`): the overnight run (`keetap-drift-1.txt`, 9.5 h, host awake) found the board -18.4 ppm against NTP and 0.0 against the laptop's raw clock -- the laptop's crystal, not the board's, so the trim is per host. Each set of a running clock judges the interval since the first set: after 6 h (the host awake: the timer under 0.1% of it), a correction of up to 100 ppm is applied to the trim; sets too soon carry their offset and leave the interval going (the page sets the clock whenever it opens). The page shows it and sets the trim by hand; `kt.py clock` too. Host test `test/test_clocklearn.c`. **To do on the board:** check that it learns about +18.4 ppm after a night plugged in, and that a suspend gives the "host slept" verdict with the clock still running
 - [x] Sim test `test/test_app.py`: tap/dash typing, unknown code, hold → window, READ/WRITE never reach the key slot
 - [ ] Reuse DigiMacro's scenario tests where possible (`test/diff/scenarios.py`) against `sim32u4`
 
@@ -89,9 +94,9 @@ Start from `../EPDPages/boot` + `src/usbdev.c` (1.8 KB, polled USB, crash-safe t
 
 ## M3 — Page and IDs  `[ ]`
 
-- [x] Page recognises the board from INFO (D17, branch `tapkey` in ../DigiMacro; not merged or deployed): profiles, `{tone}` for TapKey only, TapKey app updates, board-bound backups; DigiMacro's test suite passes
+- [x] Page recognises the board from INFO (D17, branch `keetap` in ../DigiMacro; not merged or deployed): profiles, `{tone}` for KeeTap only, KeeTap app updates, board-bound backups; DigiMacro's test suite passes
 - [ ] Enable `{sign}`/`{refuse}` there when they exist
-- [x] `{secret}` on TapKey: digimacro-host knows TapKey by its names and 20-digit serial, and takes its serial's line or the `TAPKEY` line (the page's key file) it proves it holds (DigiMacro fb9a035)
+- [x] `{secret}` on KeeTap: digimacro-host knows KeeTap by its names and 20-digit serial, and takes its serial's line or the `TAPKEY` line (the page's key file) it proves it holds (DigiMacro fb9a035)
 - [ ] Encode `{sign}`/`{refuse}` as new escapes (pick unused `81 xx` codes); the ATtiny85 app must treat them as no-ops or never receive them
 - [ ] Apply to pid.codes for PIDs (DigiMacro ATtiny85 and Beetle); page accepts old and new IDs
 - [ ] App update flow for 128-byte pages and the Beetle's layout
@@ -104,8 +109,8 @@ Start from `../EPDPages/boot` + `src/usbdev.c` (1.8 KB, polled USB, crash-safe t
 - [x] Sim tests (`test/test_rng.py`): noiseless ADC → bandgap health failure → no output; with `RNG_SIM_NOISE` → seeded, 50 distinct outputs, ~50 % ones. (The sim's watchdog is patterned yet passes health tests: they catch dead sources, not weak ones.)
 - [x] Re-measured in place on the board (app 20, 1M of the pool's own bandgap samples as absorbed): **1.36** bits/sample. Credit stays 1/4.
 - [x] Boot watchdog intervals over 10 power-ons (1,280, too few for a firm figure): **3.19** bits/interval. Credit stays 1/2.
-- [x] RANDOM (0x57, app 23, no gate): 32 bytes of the pool's output a request, the same squeeze and ratchet as the signer's (never the capacity), nothing until seeded; `tools/tkrand.py` streams it (`tkrand.py | RNG_test stdin8`). Round trips measured on app 22: 1.3 ms, ~24 KB/s before Ascon's own time
-- [ ] PractRand over `tkrand.py` on the board
+- [x] RANDOM (0x57, app 23, no gate): 32 bytes of the pool's output a request, the same squeeze and ratchet as the signer's (never the capacity), nothing until seeded; `tools/ktrand.py` streams it (`ktrand.py | RNG_test stdin8`). Round trips measured on app 22: 1.3 ms, ~24 KB/s before Ascon's own time
+- [ ] PractRand over `ktrand.py` on the board
 - [ ] Hedged nonces: as built (M5), k comes from the pool alone, since the tuples are computed before any key or message is known (D16). Hedging with the key would tie tuples to a slot; to decide.
 
 ## M5 — Signer, device side  `[~]`
@@ -115,14 +120,14 @@ Start from `../EPDPages/boot` + `src/usbdev.c` (1.8 KB, polled USB, crash-safe t
 - [x] Precompute: the comb in steps (`uECC_comb_start/step/finish` in ../microecc), a column per `app_loop` pass (D11); tuples (1/k, r) in RAM, four ahead (D10, D16); each wiped after use. The comb waits while a code is being tapped (its 13 ms steps stretched the pad's filter: `..` read as `-`)
 - [x] Sign: s = k⁻¹(e + r·d) mod n, r, s ≠ 0; `{sign N}` / `{refuse}` act on the request waiting, otherwise do nothing
 - [x] Protocol over the HID vendor report (D19); beep on a request, every 4 s while it waits; 30 s → TIMEOUT
-- [x] Simulator: `test/test_signer.py` (share binding, keygen gates, sign/refuse/wrong slot/cancel/timeout, replug and unlock, OpenSSL verifies); kernel-attached via usbip, `ssh-keygen -Y verify` accepts its SSHSIG signatures (`tools/tksign.py`)
+- [x] Simulator: `test/test_signer.py` (share binding, keygen gates, sign/refuse/wrong slot/cancel/timeout, replug and unlock, OpenSSL verifies); kernel-attached via usbip, `ssh-keygen -Y verify` accepts its SSHSIG signatures (`tools/ktsign.py`)
 - [x] On the Beetle (2026-11-19): keygen 1.1 s; a tapped SSHSIG verified by `ssh-keygen -Y verify`; through the garmin daemon too (M6). `{sign N}`/`{refuse}` stop the macro when nothing waits (app 21). App 21's install erased that first key, as D9 says: an update means a new key
-- [x] The page (DigiMacro branch `tapkey`, fb9a035): `{sign N}`/`{refuse}` for TapKey boards only (D7); an SSH keys section (state, fingerprints, OpenSSH line, keygen in an empty slot once the agent gave the share); the firmware dialog names the keys an update erases and wants a box ticked; ships app 21
+- [x] The page (DigiMacro branch `keetap`, fb9a035): `{sign N}`/`{refuse}` for KeeTap boards only (D7); an SSH keys section (state, fingerprints, OpenSSH line, keygen in an empty slot once the agent gave the share); the firmware dialog names the keys an update erases and wants a box ticked; ships app 21
 
 ## M6 — Signer, daemon side (`../garmin`)  `[ ]`
 
 - [ ] `UsbTransport` (hidraw) next to `BleTransport`; selected by config
-- [x] Standalone agent for people without the watch (2026-11-25): `agent/` (tapkey-agent), the garmin agent's TapKey half without GLib/GUdev/watch; same share file; tested with fake boards behind a real ssh-agent and OpenSSH's tools; `tapkey-agent keys` checked against the real board. **To do:** one real signature with a tap; decide whether the garmin agent imports this package instead of its own copy (that session's call)
+- [x] Standalone agent for people without the watch (2026-11-25): `agent/` (keetap-agent), the garmin agent's KeeTap half without GLib/GUdev/watch; same share file; tested with fake boards behind a real ssh-agent and OpenSSH's tools; `keetap-agent keys` checked against the real board. **To do:** one real signature with a tap; decide whether the garmin agent imports this package instead of its own copy (that session's call)
 - [ ] Show the request on the laptop (user, server, forwarded, requesting command) as a notification. Port the watch's KNOWN/NEW/KEY CHANGED host enrollment to the daemon
 - [ ] Share creation at pairing and delivery at each session
 - [ ] Several devices at once (watch + Beetle), optional

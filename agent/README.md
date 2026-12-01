@@ -1,6 +1,6 @@
-# tapkey-agent
+# keetap-agent
 
-An SSH agent for TapKey boards. A board holds up to two ECDSA P-256 keys,
+An SSH agent for KeeTap boards. A board holds up to two ECDSA P-256 keys,
 made on the board, and never lets them out. It signs only when somebody taps
 a code whose macro says `{sign N}`, where N is the key's slot. `{refuse}`
 refuses.
@@ -14,18 +14,18 @@ Linux only for now: it talks to the boards through `/dev/hidraw`.
 ## Install
 
     pip install --user ./agent          # or: pip install --user './agent[verify]'
-    cp agent/systemd/tapkey-agent.service ~/.config/systemd/user/
-    systemctl --user daemon-reload && systemctl --user enable --now tapkey-agent
+    cp agent/systemd/keetap-agent.service ~/.config/systemd/user/
+    systemctl --user daemon-reload && systemctl --user enable --now keetap-agent
 
 Then point SSH at it, in `~/.profile` or your shell's rc file:
 
-    export SSH_AUTH_SOCK="$XDG_RUNTIME_DIR/tapkey-agent.sock"
+    export SSH_AUTH_SOCK="$XDG_RUNTIME_DIR/keetap-agent.sock"
 
 The board needs the udev rule that lets the user at the seat open it, which
 is DigiMacro's `web/60-digimacro.rules`. `[verify]` adds `cryptography`, so
 that every signature is checked before it is handed to SSH.
 
-Or run it by hand: `python3 -m tapkey_agent` from this directory prints the
+Or run it by hand: `python3 -m keetap_agent` from this directory prints the
 `SSH_AUTH_SOCK=` line to use.
 
 ## Use
@@ -33,7 +33,7 @@ Or run it by hand: `python3 -m tapkey_agent` from this directory prints the
 1. Plug the board in. The first time, the agent makes this computer's
    **share** for it (see below).
 2. Make a key on the configuration page, under *SSH keys*.
-3. `tapkey-agent keys` (or `ssh-add -L`) prints the public key. Put it in
+3. `keetap-agent keys` (or `ssh-add -L`) prints the public key. Put it in
    the server's `~/.ssh/authorized_keys`.
 4. Put `{sign 0}` in a macro (for slot 0), for example on code `.`.
 5. `ssh` to the server: a notification says what the tap would approve, such
@@ -48,7 +48,7 @@ you expected them.
 
 A board keeps its keys wrapped with 32 bytes that it never stores itself,
 the share. This computer keeps the share in
-`~/.config/tapkey/<serial>.share` and gives it to the board at every
+`~/.config/keetap/<serial>.share` and gives it to the board at every
 plug-in. A board with no keys takes the first share it gets and is bound to
 it.
 
@@ -57,6 +57,8 @@ it.
 - **Using the board on several computers:** copy the share file to each of
   them, mode 600. A board whose keys were made under another computer's
   share stays locked, and the agent says which file to copy.
+- **From TapKey's days:** shares used to live in `~/.config/tapkey/`.
+  Copy them to `~/.config/keetap/`, mode 600.
 - **The garmin watch agent uses the same file.** Either agent can serve
   the board, but run only one of them at a time.
 

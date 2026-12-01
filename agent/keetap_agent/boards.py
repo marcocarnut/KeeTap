@@ -1,8 +1,8 @@
-"""The TapKey boards behind the agent: found, unlocked with this computer's
+"""The KeeTap boards behind the agent: found, unlocked with this computer's
 share, and asked to sign -- one request at a time, as a board takes them.
 
 The share. A board keeps its keys wrapped with 32 bytes it is given at
-every plug-in and never stores: the share, in ~/.config/tapkey/<serial>.share
+every plug-in and never stores: the share, in ~/.config/keetap/<serial>.share
 (the garmin agent's place too, so either agent can serve a board). A board
 with no keys takes the first share it is given and is bound to it; this
 agent makes one for a board it has none for, as long as the board holds no
@@ -24,9 +24,9 @@ import subprocess
 import time
 
 from . import sshwire as W
-from .hidraw import INFO, REFUSED, BOARD_TAPKEY, serial_of
+from .hidraw import INFO, REFUSED, BOARD_KEETAP, serial_of
 
-log = logging.getLogger("tapkey")
+log = logging.getLogger("keetap")
 
 SIGNER, SHARE, PUBKEY, KEYGEN, SIGN, RESULT, CANCEL = range(0x50, 0x57)
 PENDING = 0x80
@@ -41,17 +41,17 @@ APP_SERIAL = 22             # the first app to say its serial in INFO
 
 
 def config_dir():
-    return os.path.join(os.environ.get("XDG_CONFIG_HOME") or os.path.expanduser("~/.config"), "tapkey")
+    return os.path.join(os.environ.get("XDG_CONFIG_HOME") or os.path.expanduser("~/.config"), "keetap")
 
 
 def cache_path():
     return os.path.join(os.environ.get("XDG_CACHE_HOME") or os.path.expanduser("~/.cache"),
-                        "tapkey-agent", "keys.json")
+                        "keetap-agent", "keys.json")
 
 
 def notify(summary, body):
     try:
-        subprocess.Popen(["notify-send", "-a", "TapKey", "-t", str(SIGN_TIMEOUT * 1000), summary, body],
+        subprocess.Popen(["notify-send", "-a", "KeeTap", "-t", str(SIGN_TIMEOUT * 1000), summary, body],
                          stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     except OSError:
         pass
@@ -97,7 +97,7 @@ class Boards:
         self.cache = cache or cache_path()
         self.notify = notifier
         self.boards = {}            # serial -> Board, plugged in
-        self.paths = {}             # hidraw path -> serial, or None: not a TapKey
+        self.paths = {}             # hidraw path -> serial, or None: not a KeeTap
         self.known = []             # [(serial, slot, pub64)], kept across plug-ins and restarts
         self.queue = collections.deque()
         self.active = None
@@ -121,7 +121,7 @@ class Boards:
 
     @staticmethod
     def name(serial, slot):
-        return f"tapkey-{serial[-4:]}-{slot}"
+        return f"keetap-{serial[-4:]}-{slot}"
 
     def identities(self):
         """[(blob, comment, present)]"""
@@ -161,20 +161,20 @@ class Boards:
             log.warning("%s: %s", path, e)
             self.t.close(fd)
             return None
-        if info[1:3] != b"DM" or info[20] != BOARD_TAPKEY:
+        if info[1:3] != b"DM" or info[20] != BOARD_KEETAP:
             self.t.close(fd)                            # a DigiMacro: not ours
             return None
         serial = serial_of(info) or uniq
         if not serial:
-            log.warning("a TapKey at %s with no serial: ignored", path)
+            log.warning("a KeeTap at %s with no serial: ignored", path)
             self.t.close(fd)
             return None
         if info[13] < 21:
-            log.warning("TapKey %s runs app %d, which has no signer", serial, info[13])
+            log.warning("KeeTap %s runs app %d, which has no signer", serial, info[13])
         if serial in self.boards:
             self.drop(serial, "replaced")
         b = self.boards[serial] = Board(serial, path, fd)
-        log.info("TapKey %s plugged in (%s, app %d)", serial, path, info[13])
+        log.info("KeeTap %s plugged in (%s, app %d)", serial, path, info[13])
         self.unlock(b)
         return serial
 
@@ -182,7 +182,7 @@ class Boards:
         b = self.boards.pop(serial, None)
         if b is None:
             return
-        log.info("TapKey %s %s", serial, why)
+        log.info("KeeTap %s %s", serial, why)
         self.t.close(b.fd)
         if self.active and self.active.serial == serial:
             self.finish(None)
@@ -191,7 +191,7 @@ class Boards:
         try:
             return self.t.ask(b.fd, *a, **k)
         except OSError as e:
-            log.error("TapKey %s: %s", b.serial, e)
+            log.error("KeeTap %s: %s", b.serial, e)
             self.drop(b.serial, "lost")
             return None
 
@@ -209,9 +209,9 @@ class Boards:
             if r is None:
                 return None
             if r[4]:
-                log.error("TapKey %s holds keys made under a share this computer does not have: "
+                log.error("KeeTap %s holds keys made under a share this computer does not have: "
                           "copy %s.share from the computer that has it into %s", b.serial, b.serial, self.share_dir)
-                self.notify(f"TapKey {b.serial[-4:]} is locked",
+                self.notify(f"KeeTap {b.serial[-4:]} is locked",
                             f"Its keys were made with another computer's share: copy {b.serial}.share "
                             f"into {self.share_dir}")
                 return None
@@ -224,15 +224,15 @@ class Boards:
                 f.flush()
                 os.fsync(f.fileno())
             os.rename(tmp, path)
-            log.info("TapKey %s: a new share made, %s -- keep it safe: its keys need it", b.serial, path)
+            log.info("KeeTap %s: a new share made, %s -- keep it safe: its keys need it", b.serial, path)
             return share
         except OSError as e:
-            log.error("TapKey %s: %s: %s", b.serial, path, e.strerror)
+            log.error("KeeTap %s: %s: %s", b.serial, path, e.strerror)
             return None
         if st.st_mode & 0o077:
-            log.warning("TapKey %s: %s can be read by others; chmod 600 it", b.serial, path)
+            log.warning("KeeTap %s: %s can be read by others; chmod 600 it", b.serial, path)
         if len(share) != 32:
-            log.error("TapKey %s: %s is not 32 bytes", b.serial, path)
+            log.error("KeeTap %s: %s is not 32 bytes", b.serial, path)
             return None
         return share
 
@@ -244,7 +244,7 @@ class Boards:
         if r is None:
             return
         if r[0] == REFUSED:
-            log.error("TapKey %s refused this computer's share: it is bound to another one", b.serial)
+            log.error("KeeTap %s refused this computer's share: it is bound to another one", b.serial)
             return
         end = time.monotonic() + UNLOCK_TIMEOUT
 
@@ -267,9 +267,9 @@ class Boards:
                         b.keys[slot] = x[4:36] + y[4:36]
             b.ready = True
             if not b.keys:
-                log.warning("TapKey %s has no keys yet: make one on the page (SSH keys)", b.serial)
+                log.warning("KeeTap %s has no keys yet: make one on the page (SSH keys)", b.serial)
             for slot, pub in sorted(b.keys.items()):
-                log.info("TapKey %s slot %d: %s", b.serial, slot, W.fingerprint(W.key_blob(pub)))
+                log.info("KeeTap %s slot %d: %s", b.serial, slot, W.fingerprint(W.key_blob(pub)))
             mine = [(b.serial, n, p) for n, p in sorted(b.keys.items())]
             known = [k for k in self.known if k[0] != b.serial] + mine
             if known != self.known:
@@ -298,13 +298,13 @@ class Boards:
             req.rid = os.urandom(1)[0]
             r = self.ask(b, SIGN, req.slot, req.rid, hashlib.sha256(req.data).digest())
             if r is None or r[0] == REFUSED or r[4] != PENDING:
-                log.info("TapKey %s did not take the request: %s", req.serial,
+                log.info("KeeTap %s did not take the request: %s", req.serial,
                          "gone" if r is None else "refused" if r[0] == REFUSED else STATES.get(r[4], hex(r[4])))
                 req.reply(None)
                 continue
             self.active = req
             req.deadline = time.monotonic() + SIGN_TIMEOUT
-            self.notify(f"TapKey: tap {{sign {req.slot}}} to approve", req.what)
+            self.notify(f"KeeTap: tap {{sign {req.slot}}} to approve", req.what)
             self.loop.call_later(POLL, lambda req=req: self.poll(req))
 
     def poll(self, req):
@@ -321,20 +321,20 @@ class Boards:
             if time.monotonic() < req.deadline:
                 self.loop.call_later(POLL, lambda: self.poll(req))
                 return
-            log.info("TapKey %s: no tap in time; cancelled", req.serial)
+            log.info("KeeTap %s: no tap in time; cancelled", req.serial)
             self.ask(b, CANCEL, 0, req.rid)
             return self.finish(None)
         if state != 0 or r[3] != 32:
-            log.info("TapKey %s: %s", req.serial, STATES.get(state, hex(state)))
+            log.info("KeeTap %s: %s", req.serial, STATES.get(state, hex(state)))
             return self.finish(None)
         s = self.ask(b, RESULT, 1, req.rid)
         if s is None:
             return
         sig = r[4:36] + s[4:36]
         if s[3] != 32 or not verify(req.pub, hashlib.sha256(req.data).digest(), sig):
-            log.error("TapKey %s gave a signature that does not verify: dropped", req.serial)
+            log.error("KeeTap %s gave a signature that does not verify: dropped", req.serial)
             return self.finish(None)
-        log.info("TapKey %s signed", req.serial)
+        log.info("KeeTap %s signed", req.serial)
         self.finish(W.signature_blob(sig))
 
     def finish(self, sig_blob):

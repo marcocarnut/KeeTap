@@ -1,13 +1,13 @@
 #!/usr/bin/env python3
-"""TapKey as a random number generator: RANDOM (0x57, app 23) over
+"""KeeTap as a random number generator: RANDOM (0x57, app 23) over
 /dev/hidraw, 32 bytes a request, out as raw bytes.
 
-  tkrand.py [-n BYTES] [-o FILE] [-q]
+  ktrand.py [-n BYTES] [-o FILE] [-q]
 
 With no -n it goes on until stopped or until whatever reads it stops,
 which is how PractRand wants it:
 
-  tkrand.py | RNG_test stdin8 -tlmax 1GB
+  ktrand.py | RNG_test stdin8 -tlmax 1GB
 
 The rate goes to stderr every 10 s (-q: only at the end). The bytes come
 from the same Ascon sponge as the signer's keys and nonces (app/rng.c),
@@ -51,7 +51,7 @@ def main():
     fd = os.open(find(), os.O_RDWR)
     info = ask(fd, 0x40)
     if info[20] != 1:
-        sys.exit('not a TapKey board (a DigiMacro?)')
+        sys.exit('not a KeeTap board (a DigiMacro?)')
     if not (info[12] & 1) or info[13] < APP_RANDOM:
         sys.exit('the board runs app %d: RANDOM needs app %d or later' % (info[13], APP_RANDOM))
 
@@ -66,7 +66,7 @@ def main():
             if r[3] != 32:                  # not seeded yet: a few s after power-on
                 waited = waited or time.time()
                 if time.time() - waited > 30:
-                    sys.exit('the pool has not seeded in 30 s (see tksign.py DEV status)')
+                    sys.exit('the pool has not seeded in 30 s (see ktsign.py DEV status)')
                 time.sleep(0.2)
                 continue
             chunk = r[4:36] if limit is None else r[4:4 + min(32, limit - done)]

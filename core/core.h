@@ -24,12 +24,12 @@
 #define DM_MAGIC0           'D'
 #define DM_MAGIC1           'M'
 #define DM_PROTOCOL_VERSION 3
-#define DM_CORE_VERSION     6       /* 6: TapKey's 32U4 core (INFO [20]
+#define DM_CORE_VERSION     6       /* 6: KeeTap's 32U4 core (INFO [20]
                                        says which board); 5 and below are
                                        DigiMacro's ATtiny85 cores */
 
 /* The password: twelve bytes, zero-padded, the first 0xFF for none -- at
-   DigiMacro's offset in its settings (0x1F4 there), which on TapKey are at
+   DigiMacro's offset in its settings (0x1F4 there), which on KeeTap are at
    TK_SETTINGS (layout.h). The core checks it; the app sets it. */
 #define DM_PASS_ADDR        (TK_SETTINGS + 0x14)
 #define DM_PASS_LEN         12

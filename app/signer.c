@@ -1,5 +1,5 @@
 /*
- * TapKey's signer (M5): ECDSA P-256 over a digest the host computed, keys in
+ * KeeTap's signer (M5): ECDSA P-256 over a digest the host computed, keys in
  * the EEPROM's key slots wrapped with the agent's share, nonces precomputed
  * in RAM, every signature approved by a tap (PLAN.md, D9-D11, D16, D19).
  *

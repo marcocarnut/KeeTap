@@ -1,17 +1,17 @@
 #!/usr/bin/env python3
-"""Talk to a TapKey board through /dev/hidraw: DigiMacro's feature-report
+"""Talk to a KeeTap board through /dev/hidraw: DigiMacro's feature-report
 protocol (core/core.h), as the page speaks it.
 
-  tk.py info            INFO, decoded
-  tk.py ask CMD [ADDR [COUNT [HEXDATA]]]
+  kt.py info            INFO, decoded
+  kt.py ask CMD [ADDR [COUNT [HEXDATA]]]
                         any request; the answer in hex
-  tk.py update APP.hex [--wipe-keys]
+  kt.py update APP.hex [--wipe-keys]
                         install an app: the window (reopened with UPDATE
                         if the app has one), pages with page 0 last, COMMIT.
                         It erases the SSH keys: refused while any are stored
                         unless --wipe-keys
-  tk.py type            (test app) press and release 'a'
-  tk.py secs            (test app) the tenths of a second it has counted
+  kt.py type            (test app) press and release 'a'
+  kt.py secs            (test app) the tenths of a second it has counted
 
 Finds the board by its USB ID (16c0:27db) and the vendor collection.
 """
@@ -38,7 +38,7 @@ def find():
             continue
         if ('HID_ID=0003:%08X:%08X' % (VID, PID)) in uevent and b'\x06\x00\xff' in rdesc:
             return '/dev/' + os.path.basename(d)
-    sys.exit('no TapKey board found (16c0:27db with the vendor collection)')
+    sys.exit('no KeeTap board found (16c0:27db with the vendor collection)')
 
 
 def ask(fd, cmd, addr=0, n=0, data=b''):
@@ -159,7 +159,7 @@ def main():
     elif a[0] == 'clock':
         clock(fd)
     elif a[0] == 'trim':
-        # tk.py trim PPM: the clock's trim, 0.01 ppm steps, positive runs it
+        # kt.py trim PPM: the clock's trim, 0.01 ppm steps, positive runs it
         # faster; 'none' clears it. A WRITE: hold the pad, give the password.
         v = 0xFFFF if a[1] == 'none' else round(float(a[1]) * 100) & 0xFFFF
         r = ask(fd, 0x61, 0x3B0, 2, bytes([v & 0xFF, v >> 8]))

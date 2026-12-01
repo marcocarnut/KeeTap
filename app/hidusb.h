@@ -15,10 +15,10 @@
 #include "core.h"
 
 /* The app's version, in INFO's [13] (from its header: app/apphdr.S, set
-   by the Makefile). TapKey's app counts on from DigiMacro's, which the page
+   by the Makefile). KeeTap's app counts on from DigiMacro's, which the page
    reads features from: 19 is DigiMacro 19's -- the mouse, {clear}, {Gui}
    alone, {totp} and the clock (but not its trim: a crystal needs none) --
-   on TapKey's core. */
+   on KeeTap's core. */
 
 #define DM_FUNC_RESTART     0x42    /* off the bus and back, as if replugged */
 #define DM_FUNC_READ        0x60    /* address, count -> EEPROM */
@@ -36,7 +36,7 @@
                                        [8..9] ms, [10] set -- no gate; count
                                        4: set it from [4..7], both gates */
 
-/* TapKey's signer (signer.c); 0x50.. is free in DigiMacro's numbering */
+/* KeeTap's signer (signer.c); 0x50.. is free in DigiMacro's numbering */
 #define TK_FUNC_SIGNER      0x50    /* where it stands */
 #define TK_FUNC_SHARE       0x51    /* count 32: the agent's share */
 #define TK_FUNC_PUBKEY      0x52    /* [1] slot, [2] half -> 32 bytes */

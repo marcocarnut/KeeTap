@@ -3,9 +3,9 @@ requires = ["setuptools>=61"]
 build-backend = "setuptools.build_meta"
 
 [project]
-name = "tapkey-agent"
+name = "keetap-agent"
 version = "0.1.0"
-description = "An SSH agent for TapKey boards: tap-to-approve ECDSA P-256 signatures"
+description = "An SSH agent for KeeTap boards: tap-to-approve ECDSA P-256 signatures"
 readme = "README.md"
 requires-python = ">=3.8"
 dependencies = []
@@ -14,7 +14,7 @@ dependencies = []
 verify = ["cryptography"]       # checks each signature before handing it out
 
 [project.scripts]
-tapkey-agent = "tapkey_agent.__main__:main"
+keetap-agent = "keetap_agent.__main__:main"
 
 [tool.setuptools]
-packages = ["tapkey_agent"]
+packages = ["keetap_agent"]

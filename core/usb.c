@@ -98,7 +98,7 @@ static const uint8_t PROGMEM strMaker[] = {
     W('i'), W('t'), W('o'), W('.'), W('o'), W('r'), W('g'),
 };
 static const uint8_t PROGMEM strProduct[] = {
-    2 + 2 * 6, 3, W('T'), W('a'), W('p'), W('K'), W('e'), W('y'),
+    2 + 2 * 6, 3, W('K'), W('e'), W('e'), W('T'), W('a'), W('p'),
 };
 #undef W
 static const uint8_t PROGMEM zeros[2] = { 0, 0 };

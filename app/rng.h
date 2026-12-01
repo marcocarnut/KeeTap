@@ -1,5 +1,5 @@
 /*
- * TapKey's random numbers (rng.c): an entropy pool for keys and nonces.
+ * KeeTap's random numbers (rng.c): an entropy pool for keys and nonces.
  */
 #ifndef RNG_H
 #define RNG_H

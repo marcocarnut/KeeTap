@@ -1,5 +1,5 @@
 /*
- * TapKey's random numbers: an entropy pool for the signer's keys and nonces,
+ * KeeTap's random numbers: an entropy pool for the signer's keys and nonces,
  * after DigisparkRNG (../DigisparkRNG/clockdrift_rng): raw samples absorbed
  * into an Ascon sponge, each credited with less than it was measured to
  * hold, health tests on every credited source, and nothing out until enough

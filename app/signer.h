@@ -1,5 +1,5 @@
 /*
- * TapKey's signer (signer.c): ECDSA P-256 keys in the key slots, wrapped
+ * KeeTap's signer (signer.c): ECDSA P-256 keys in the key slots, wrapped
  * with the agent's share; nonces precomputed in RAM; a tap approves.
  */
 #ifndef SIGNER_H

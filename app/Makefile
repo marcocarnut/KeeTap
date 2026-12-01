@@ -1,6 +1,6 @@
-# TapKey's app: DigiMacro's C app on TapKey's core.
+# KeeTap's app: DigiMacro's C app on KeeTap's core.
 #
-#   make            tapkey.hex (with its CRC), tapkey.elf
+#   make            keetap.hex (with its CRC), keetap.elf
 #   make PAD_PROBE=1   the same with a verb (0x7E) giving the pad's live
 #                   readings, for tuning: never for real use
 #   make RNG_PROBE=1   raw entropy samples (0x7B ADC, 0x7C watchdog
@@ -24,20 +24,20 @@ ECCFLAGS = -DuECC_SUPPORTS_secp160r1=0 -DuECC_SUPPORTS_secp192r1=0 \
           -DuECC_AVR_ASM_P256_REDUCE=1 -DuECC_P256_BARRETT_N=1 \
           -DuECC_AVR_BLOCK_MULT=1 -DuECC_P256_COMB=1 -DuECC_ENABLE_VLI_API=1 -Iecc
 APPLINK = -nostartfiles -Wl,--gc-sections -Wl,--section-start=.data=0x800200
-SRC     = apphdr.S coreapi.S tapkey.c hidusb.c rng.c xtea.S ascon_permute.S \
+SRC     = apphdr.S coreapi.S keetap.c hidusb.c rng.c xtea.S ascon_permute.S \
           signer.c ecc/uECC.c ecc/p256_reduce.S ecc/mul256.S
 HDRS    = ../core/layout.h ../core/core.h hidusb.h xtea.h keymap_us.h rng.h signer.h clocklearn.h
 
-all: tapkey.hex
+all: keetap.hex
 
-tapkey.elf: $(SRC) $(HDRS) Makefile
+keetap.elf: $(SRC) $(HDRS) Makefile
 	$(CC) $(CFLAGS) $(APPLINK) -o $@ $(SRC)
 
-tapkey.hex: tapkey.elf
-	avr-objcopy -O binary -R .eeprom -R .noinit $< tapkey.bin
-	python3 apphex.py tapkey.bin $@
+keetap.hex: keetap.elf
+	avr-objcopy -O binary -R .eeprom -R .noinit $< keetap.bin
+	python3 apphex.py keetap.bin $@
 
 clean:
-	$(RM) tapkey.elf tapkey.bin tapkey.hex
+	$(RM) keetap.elf keetap.bin keetap.hex
 
 .PHONY: all clean

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""The core's tests (M1): TapKey's core and test apps in simavr-softusb's
+"""The core's tests (M1): KeeTap's core and test apps in simavr-softusb's
 sim32u4, driven over USB/IP as Linux and the page would drive a board.
 
   test_core.py [-k NAME] [-v]
@@ -18,7 +18,7 @@ from usbip import Board, Gone
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 SIM = os.path.join(HERE, '../../simavr-softusb/harness/sim32u4')
-CORE = os.path.join(HERE, '../core/tapkey-core.hex')
+CORE = os.path.join(HERE, '../core/keetap-core.hex')
 OUT = os.path.join(HERE, 'out')
 VERBOSE = '-v' in sys.argv
 
@@ -172,7 +172,7 @@ def s_core_alone_then_install():
     sim = Sim('install', bytes(ee))
     try:
         b = sim.connect()
-        check(b.string(2) == 'TapKey', 'product string "%s"' % b.string(2))
+        check(b.string(2) == 'KeeTap', 'product string "%s"' % b.string(2))
         check(b.string(1) == 'postcogito.org', 'maker "%s"' % b.string(1))
         ser = b.string(3)
         check(ser is not None and len(ser) == 20 and all(c in '0123456789ABCDEF' for c in ser),

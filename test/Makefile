@@ -16,9 +16,9 @@ all: core testapp1.hex testapp2.hex rngbuilds
 # the app as RNG_PROBE builds, as for a board and with the simulator's noise,
 # and with the noise alone (the signer's tests)
 rngbuilds:
-	$(MAKE) -C ../app -B RNG_PROBE=1 && cp ../app/tapkey.hex tapkey-rngprobe.hex
-	$(MAKE) -C ../app -B RNG_PROBE=1 RNG_SIM_NOISE=1 && cp ../app/tapkey.hex tapkey-rngsim.hex
-	$(MAKE) -C ../app -B RNG_SIM_NOISE=1 && cp ../app/tapkey.hex tapkey-sim.hex
+	$(MAKE) -C ../app -B RNG_PROBE=1 && cp ../app/keetap.hex keetap-rngprobe.hex
+	$(MAKE) -C ../app -B RNG_PROBE=1 RNG_SIM_NOISE=1 && cp ../app/keetap.hex keetap-rngsim.hex
+	$(MAKE) -C ../app -B RNG_SIM_NOISE=1 && cp ../app/keetap.hex keetap-sim.hex
 	$(MAKE) -C ../app -B
 
 core:

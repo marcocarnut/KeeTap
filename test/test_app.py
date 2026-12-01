@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""The app's tests (M2): TapKey's app (DigiMacro on the 32U4) under its core
+"""The app's tests (M2): KeeTap's app (DigiMacro on the 32U4) under its core
 in sim32u4, the pad driven through the simulator's FIFO and the typing read
 off the keyboard's interrupt endpoint over USB/IP.
 
@@ -14,7 +14,7 @@ from test_core import check, ask, Sim
 from usbip import Gone
 
 HERE = tc.HERE
-APP = os.path.join(HERE, '../app/tapkey.hex')
+APP = os.path.join(HERE, '../app/keetap.hex')
 PAD = 'pad 13 700 950'          # the Beetle's pad: ADC13 (D10)
 
 USAGE = {4 + i: c for i, c in enumerate('abcdefghijklmnopqrstuvwxyz')}

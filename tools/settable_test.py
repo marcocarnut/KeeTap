@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Wait for the window (a 4 s hold on the pad), then write a test table
-('.' -> "Hello", '-' -> "TapKey works", '..' -> a tune) and install an app.
+('.' -> "Hello", '-' -> "KeeTap works", '..' -> a tune) and install an app.
 
   settable_test.py APP.hex|- [WAIT_SECONDS]     (- : write the table only)
 """
@@ -42,7 +42,7 @@ def ode():
     return [0x81, 0xF0, len(out) // 2] + out
 
 
-table = (entry('.', 'Hello') + entry('-', 'TapKey works')
+table = (entry('.', 'Hello') + entry('-', 'KeeTap works')
          + bytes([0x01]) + bytes(ode()) + b'\0' + b'\xff')   # '..'
 fd = os.open(tk.find(), os.O_RDWR)
 end = time.time() + (float(sys.argv[2]) if len(sys.argv) > 2 else 120)

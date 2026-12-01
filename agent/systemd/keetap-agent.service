@@ -1,0 +1,17 @@
+# A user service: ~/.config/systemd/user/keetap-agent.service, then
+#   systemctl --user daemon-reload && systemctl --user enable --now keetap-agent
+# and in ~/.profile (or your shell's rc):
+#   export SSH_AUTH_SOCK="$XDG_RUNTIME_DIR/keetap-agent.sock"
+#
+# --upstream is the agent already running, whose keys this one passes
+# through: GNOME's is $XDG_RUNTIME_DIR/gcr/ssh (older: keyring/ssh); with
+# ssh-agent, wherever it listens; 'none' for none.
+[Unit]
+Description=KeeTap SSH agent
+
+[Service]
+ExecStart=%h/.local/bin/keetap-agent -a %t/keetap-agent.sock --upstream %t/gcr/ssh
+Restart=on-failure
+
+[Install]
+WantedBy=default.target

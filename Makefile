@@ -1,11 +1,11 @@
-# TapKey: build the core and the app, and put them on a Beetle by ISP.
+# KeeTap: build the core and the app, and put them on a Beetle by ISP.
 #
 #   make                 the core (core/), the app (app/), the test apps (test/)
 #   make test            the core's simulator tests
 #   make isp-info        ISP: read the signature, fuses and lock bits
 #   make flash           ISP: erase the chip, write core + app, verify
-#   tools/tk.py info     talk to the board over /dev/hidraw afterwards
-#   make fuses           ISP: write the fuses TapKey expects (normally not
+#   tools/kt.py info     talk to the board over /dev/hidraw afterwards
+#   make fuses           ISP: write the fuses KeeTap expects (normally not
 #                        needed: they are the Beetle's own)
 #
 # The programmer is DigiISP, a USBasp clone. The chip erase also wipes the
@@ -19,9 +19,9 @@ LFUSE    = 0xFF
 HFUSE    = 0xD8
 EFUSE    = 0xCB
 
-CORE     = core/tapkey-core.hex
-APP      = app/tapkey.hex
-FULL     = tapkey-full.hex
+CORE     = core/keetap-core.hex
+APP      = app/keetap.hex
+FULL     = keetap-full.hex
 
 all:
 	$(MAKE) -C core

@@ -1,12 +1,12 @@
-"""TapKey boards over Linux's hidraw: finding them and asking them.
+"""KeeTap boards over Linux's hidraw: finding them and asking them.
 
-The protocol is DigiMacro's feature report, as TapKey's tools/tk.py speaks
+The protocol is DigiMacro's feature report, as KeeTap's tools/kt.py speaks
 it: one 36-byte report a request, [cmd][a1][a2][count][32 bytes], answered
 by the next GET_REPORT. A board keeps one answer at a time, so an answer to
 another program's request (the page, digimacro-host) is asked again.
 
 Boards are found by scanning /sys/class/hidraw: the boards' USB IDs, the
-vendor collection, and INFO saying TapKey ([20] = 1) -- a DigiMacro shares
+vendor collection, and INFO saying KeeTap ([20] = 1) -- a DigiMacro shares
 the ID. No udev bindings, so nothing to install for it.
 """
 import errno
@@ -20,7 +20,7 @@ BOARD_IDS = [(0x16C0, 0x27DB)]
 REPORT_ID = 2
 REFUSED = 0xEE
 INFO = 0x40
-BOARD_TAPKEY = 1
+BOARD_KEETAP = 1
 
 
 def _ioc(nr, size):

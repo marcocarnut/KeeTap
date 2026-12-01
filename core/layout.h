@@ -1,5 +1,5 @@
 /*
- * The contract between TapKey's core and its app: where each lives, how each
+ * The contract between KeeTap's core and its app: where each lives, how each
  * calls the other, what the core checks before running an app.
  *
  * DigiMacro's (../DigiMacro/core/layout.h) brought to the ATmega32U4. The
@@ -63,7 +63,7 @@
  * API. Sixteen slots; the unused ones return at once. */
 #define CORE_SLOTS      16
 #define CORE_TABLE      (0x8000 - 2 * CORE_SLOTS)      /* 0x7FE0 */
-#define CORE_API        1               /* TapKey's own line, from 1 */
+#define CORE_API        1               /* KeeTap's own line, from 1 */
 
 /* slot, name -- add at the end, never renumber */
 #define CORE_CALLS(X)                   \
@@ -93,7 +93,7 @@
  *   0x380..0x39F   DigiMacro's 32 bytes of settings, each at its offset
  *                  from DigiMacro's 0x1E0 (TK_SETTINGS), password included
  *                  (DM_PASS_ADDR: core.h)
- *   0x3A0..0x3BF   TapKey's own settings: 0x3A0 the signer's share check
+ *   0x3A0..0x3BF   KeeTap's own settings: 0x3A0 the signer's share check
  *                  (8), 0x3A8 its slots' counters (4 each), 0x3B0 the
  *                  clock's trim (int16, 0.01 ppm; 0xFFFF = none)
  *   0x3C0..0x3FF   the key area: two slots of 32 bytes for the signer's
@@ -153,7 +153,7 @@
                                    WebHID shows no USB serial */
 #define TK_SERIAL_LEN   10
 
-#define TK_BOARD_BEETLE 1       /* TapKey on an ATmega32U4 Beetle */
+#define TK_BOARD_BEETLE 1       /* KeeTap on an ATmega32U4 Beetle */
 
 #define DM_CORE_APP     0x01    /* a valid app is running */
 #define DM_CORE_UPDATE  0x02    /* taking pages: the app is gone */

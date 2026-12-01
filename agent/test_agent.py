@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""tapkey-agent's tests: the agent as it runs, in front of a real ssh-agent,
+"""keetap-agent's tests: the agent as it runs, in front of a real ssh-agent,
 asked by OpenSSH's own ssh-add and ssh-keygen -Y sign/verify, with fake
 boards in place of hidraw. A fake board speaks the signer's protocol
 (app/hidusb.c, app/signer.c) with real P-256 keys, and its "tap" is the
@@ -20,11 +20,11 @@ from cryptography.hazmat.primitives import hashes, serialization
 from cryptography.hazmat.primitives.asymmetric import ec, utils
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from tapkey_agent import sshwire as W                       # noqa: E402
-from tapkey_agent.agent import AgentServer                  # noqa: E402
-from tapkey_agent.boards import Boards                      # noqa: E402
-import tapkey_agent.boards as boards_mod                    # noqa: E402
-from tapkey_agent.loop import Loop                          # noqa: E402
+from keetap_agent import sshwire as W                       # noqa: E402
+from keetap_agent.agent import AgentServer                  # noqa: E402
+from keetap_agent.boards import Boards                      # noqa: E402
+import keetap_agent.boards as boards_mod                    # noqa: E402
+from keetap_agent.loop import Loop                          # noqa: E402
 
 fails = 0
 
@@ -163,7 +163,7 @@ def wait(cond, secs=5.0):
 
 
 def main():
-    tmp = tempfile.mkdtemp(prefix="tapkey-agent-test-")
+    tmp = tempfile.mkdtemp(prefix="keetap-agent-test-")
     shares, cache = os.path.join(tmp, "shares"), os.path.join(tmp, "cache", "keys.json")
     sock = os.path.join(tmp, "agent.sock")
 
@@ -192,7 +192,7 @@ def main():
         check(os.stat(sh).st_mode & 0o777 == 0o600 and os.path.getsize(sh) == 32, "32 bytes, mode 600")
         check(a.bound == open(sh, "rb").read(), "and given: the board is bound to it")
         lst = run("ssh-add", "-L", sock=sock).stdout.decode()
-        check("ordinary" in lst and "tapkey" not in lst, "listed: the other agent's key only")
+        check("ordinary" in lst and "keetap" not in lst, "listed: the other agent's key only")
 
         print("a key made (on the page), the board plugged in again")
         a.keygen(0)
@@ -201,8 +201,8 @@ def main():
         t.plug("/dev/hidrawA", a)
         check(wait(lambda: any(p for _, _, p in boards.identities())), "unlocked with the same share")
         lines = run("ssh-add", "-L", sock=sock).stdout.decode().splitlines()
-        check(len(lines) == 2 and lines[0].endswith("tapkey-7729-0") and lines[1].endswith("ordinary"),
-              "listed: the TapKey key first, then the other's (%r)" % [l[-14:] for l in lines])
+        check(len(lines) == 2 and lines[0].endswith("keetap-7729-0") and lines[1].endswith("ordinary"),
+              "listed: the KeeTap key first, then the other's (%r)" % [l[-14:] for l in lines])
         pub = os.path.join(tmp, "tk.pub")
         with open(pub, "w") as f:
             f.write(lines[0] + "\n")
@@ -213,7 +213,7 @@ def main():
         a.tap = "sign"
         data = os.path.join(tmp, "data")
         with open(data, "wb") as f:
-            f.write(b"hello, tapkey\n")
+            f.write(b"hello, keetap\n")
         r = run("ssh-keygen", "-Y", "sign", "-f", pub, "-n", "file", data, sock=sock)
         check(r.returncode == 0 and os.path.exists(data + ".sig"), "signed (%s)" % r.stderr.decode().strip()[-80:])
         with open(os.path.join(tmp, "allowed"), "w") as f:
@@ -244,7 +244,7 @@ def main():
         t.unplug("/dev/hidrawA")
         check(wait(lambda: not any(p for _, _, p in boards.identities())), "gone")
         lines = run("ssh-add", "-L", sock=sock).stdout.decode().splitlines()
-        check(len(lines) == 2 and lines[0].endswith("ordinary") and lines[1].endswith("tapkey-7729-0"),
+        check(len(lines) == 2 and lines[0].endswith("ordinary") and lines[1].endswith("keetap-7729-0"),
               "the other's key first now")
         t0 = time.monotonic()
         os.path.exists(data + ".sig") and os.unlink(data + ".sig")

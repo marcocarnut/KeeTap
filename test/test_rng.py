@@ -28,7 +28,7 @@ def pool(b):
 
 
 def s_fails_closed():
-    sim = Sim('rng-real', files=[os.path.join(HERE, 'tapkey-rngprobe.hex')])
+    sim = Sim('rng-real', files=[os.path.join(HERE, 'keetap-rngprobe.hex')])
     try:
         b = sim.connect()
         time.sleep(2.0)
@@ -44,7 +44,7 @@ def s_fails_closed():
 
 
 def s_seeds_and_gives():
-    sim = Sim('rng-noise', files=[os.path.join(HERE, 'tapkey-rngsim.hex')])
+    sim = Sim('rng-noise', files=[os.path.join(HERE, 'keetap-rngsim.hex')])
     try:
         b = sim.connect()
         time.sleep(2.0)

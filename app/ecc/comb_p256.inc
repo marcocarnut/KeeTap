@@ -92,7 +92,7 @@ static uint8_t comb_madd(uint8_t *X, uint8_t *Y, uint8_t *Z, const uint8_t *x2, 
     return ok;
 }
 
-/* k * G in steps, so a caller can do other things between them (TapKey precomputes nonces
+/* k * G in steps, so a caller can do other things between them (KeeTap precomputes nonces
    while it keeps serving USB and its touch pad): uECC_comb_start, then uECC_comb_step until it
    returns 0 (64 steps, a doubling and an addition each), then uECC_comb_finish. */
 int uECC_comb_start(uECC_CombState *s, const uint8_t *k, const uint8_t *lambda) {

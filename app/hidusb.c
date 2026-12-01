@@ -1,10 +1,10 @@
 /*
  * The app's half of what v1's DigiHidUSB did: see hidusb.h.
  *
- * DigiMacro's app/hidusb.c, brought to TapKey's 32U4 core: the clock on the
+ * DigiMacro's app/hidusb.c, brought to KeeTap's 32U4 core: the clock on the
  * 32U4's Timer1, no serial to make (the core says the chip's own), and READ
  * and WRITE confined to DigiMacro's 512-byte map -- the upper half of the
- * EEPROM is TapKey's, and holds the signer's key.
+ * EEPROM is KeeTap's, and holds the signer's key.
  */
 #include <stdint.h>
 #include <string.h>
@@ -21,13 +21,13 @@
 #include "rng.h"
 #include "signer.h"
 #ifdef RNG_PROBE
-void rngProbe(uint8_t *v);     /* tapkey.c */
+void rngProbe(uint8_t *v);     /* keetap.c */
 void rngProbeSamples(uint8_t *v);   /* rng.c */
 void rngProbeWdt(uint8_t *v);
 #include "rng.h"
 #endif
 #ifdef PAD_PROBE
-void padProbe(uint8_t *v);     /* tapkey.c */
+void padProbe(uint8_t *v);     /* keetap.c */
 void beepProbe(uint8_t *v);
 #endif
 
@@ -36,7 +36,7 @@ void beepProbe(uint8_t *v);
 /* ===================================================================== */
 
 /* Timer1 in CTC mode, CK/64 and a compare at 250: a tick every 1.000 ms
-   off the crystal. Timer0 is the remote's (tapkey.c). The core uses no
+   off the crystal. Timer0 is the remote's (keetap.c). The core uses no
    interrupts, so nothing here has to let one in. */
 static volatile uint16_t ms;    /* sixteen bits: all anything here compares,
                                    and half the interrupt of thirty-two */
@@ -562,7 +562,7 @@ uint8_t app_request(uint8_t *v)
         goto done;
     case TK_FUNC_RANDOM:        /* -> [3] 32, and 32 bytes; 0: not seeded */
         /* The board as a random number generator, for anybody (PractRand
-           over tools/tkrand.py). The same squeeze the signer's keys and
+           over tools/ktrand.py). The same squeeze the signer's keys and
            nonces come from, ratchet and all (rng.c): what comes out is the
            sponge's rate after a permutation, its 256-bit capacity never,
            so it says nothing of what the signer gets before or after.

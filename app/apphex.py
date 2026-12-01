@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Stamp an app image for TapKey's core: the CRC-16 of its first `length`
+"""Stamp an app image for KeeTap's core: the CRC-16 of its first `length`
 bytes (from the header, core/layout.h), little-endian, right after them.
 
   apphex.py app.bin app.hex

@@ -1,16 +1,16 @@
 #!/usr/bin/env python3
-"""TapKey's signer over /dev/hidraw (PLAN.md, M5): what the garmin daemon
+"""KeeTap's signer over /dev/hidraw (PLAN.md, M5): what the garmin daemon
 will do, by hand.
 
-  tksign.py DEV status
-  tksign.py DEV share [FILE]            give the agent's share: 32 bytes in
+  ktsign.py DEV status
+  ktsign.py DEV share [FILE]            give the agent's share: 32 bytes in
                                         FILE, by default
-                                        ~/.config/tapkey/<serial>.share,
+                                        ~/.config/keetap/<serial>.share,
                                         made (0600) if it doesn't exist
-  tksign.py DEV keygen SLOT             a new key (the window open, the
+  ktsign.py DEV keygen SLOT             a new key (the window open, the
                                         password given, the share given)
-  tksign.py DEV pub SLOT [FILE]         the key as an OpenSSH public key
-  tksign.py DEV sshsig SLOT FILE [NS]   FILE signed as OpenSSH's SSHSIG
+  ktsign.py DEV pub SLOT [FILE]         the key as an OpenSSH public key
+  ktsign.py DEV sshsig SLOT FILE [NS]   FILE signed as OpenSSH's SSHSIG
                                         (namespace NS, default 'file') ->
                                         FILE.sig, for ssh-keygen -Y; waits
                                         for {sign SLOT} to be tapped
@@ -43,7 +43,7 @@ def serial(dev):
 
 
 def share_path(dev):
-    return os.path.expanduser('~/.config/tapkey/%s.share' % serial(dev))
+    return os.path.expanduser('~/.config/keetap/%s.share' % serial(dev))
 
 
 def status(fd):
@@ -149,7 +149,7 @@ def main():
         print('key made in slot %d (%d ms)' % (slot, st['ms']))
     elif cmd == 'pub':
         slot = int(a[0])
-        line = 'ecdsa-sha2-nistp256 %s tapkey-%d\n' % (base64.b64encode(pub_blob(public(fd, slot))).decode(), slot)
+        line = 'ecdsa-sha2-nistp256 %s keetap-%d\n' % (base64.b64encode(pub_blob(public(fd, slot))).decode(), slot)
         if len(a) > 1:
             open(a[1], 'w').write(line)
         print(line, end='')
