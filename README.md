@@ -1,9 +1,12 @@
 # KeeTap
 
+**English** · [Português](README.pt-BR.md)
+
 A single-key USB device that takes morse code taps and signs SSH logins.
 
-KeeTap is DigiMacro's bigger sibling. It runs on an ATmega32U4 (a DFRobot
-Beetle) instead of the ATtiny85 Digispark. Like DigiMacro, it acts as a
+KeeTap is [DigiMacro](https://github.com/marcocarnut/DigiMacro)'s bigger
+sibling. It runs on an ATmega32U4 (a DFRobot Beetle) instead of the ATtiny85
+Digispark. Like DigiMacro, it acts as a
 programmable keyboard and mouse, driven by morse code tapped on a touch pad
 or by an infrared remote, and it can type your six-digit TOTP codes. KeeTap
 adds:
@@ -25,6 +28,17 @@ adds:
 
 The same configuration page serves both boards:
 **https://digimacro.postcogito.org** (Chrome or Edge on a computer).
+
+**On Linux**, the board is root-only until a udev rule says otherwise, for
+the page and for `keetap-agent` alike. KeeTap shares DigiMacro's USB ID, so
+[DigiMacro's rule](https://github.com/marcocarnut/DigiMacro/blob/main/web/60-digimacro.rules)
+covers it:
+
+    sudo cp 60-digimacro.rules /etc/udev/rules.d/
+    sudo udevadm control --reload
+
+Then unplug the board and plug it back in. On Windows and macOS the page
+needs nothing installed.
 
 KeeTap was called TapKey until December 2026.
 
